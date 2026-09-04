@@ -11,4 +11,11 @@ describe("Ollama adapter", () => {
     expect(chat).toHaveBeenCalledWith(expect.objectContaining({ model: OLLAMA_MODEL, tools, stream: false, messages: expect.arrayContaining([expect.objectContaining({ role: "system" })]) }));
     expect(result.toolCalls[0].function).toEqual({ name: "search_location", arguments: { locationId: "study" } });
   });
+
+  it("retries one transient transport failure", async () => {
+    const chat = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce({ message: { content: "Mercer answers cautiously." } });
+    const result = await createInvokeLLM({ chat })([{ role: "user", content: "Question Mercer." }], []);
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(result.content).toBe("Mercer answers cautiously.");
+  });
 });

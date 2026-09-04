@@ -13,7 +13,15 @@ export function toOllamaMessage(message) {
 
 export function createInvokeLLM(client) {
   return async function invoke(messages, tools) {
-    const response = await client.chat({ model: OLLAMA_MODEL, messages: messages.map(toOllamaMessage), tools, stream: false });
+    const request = { model: OLLAMA_MODEL, messages: messages.map(toOllamaMessage), tools, stream: false };
+    let response;
+    try {
+      response = await client.chat(request);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!/fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(message)) throw error;
+      response = await client.chat(request);
+    }
     return {
       role: "assistant",
       content: response.message.content ?? "",

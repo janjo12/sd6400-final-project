@@ -10,4 +10,9 @@ describe("runGameTurn", () => {
     expect(complete.mock.calls[0][1]).toHaveLength(4);
     expect(complete.mock.calls[1][0]).toEqual(expect.arrayContaining([expect.objectContaining({ role: "tool", toolName: "search_location", content: expect.stringContaining("broken_window") })]));
   });
+  it("refuses tool access to undiscovered evidence", async () => {
+    const complete = vi.fn<AiCompletion>().mockResolvedValueOnce({ role: "assistant", content: "", toolCalls: [{ function: { name: "get_evidence", arguments: { evidenceId: "medicine_bottle" } } }] }).mockResolvedValueOnce({ role: "assistant", content: "That clue is not available." });
+    await runGameTurn({ message: "Examine a hidden clue.", messages: [], state }, complete);
+    expect(complete.mock.calls[1][0]).toEqual(expect.arrayContaining([expect.objectContaining({ role: "tool", content: expect.stringContaining("not been discovered") })]));
+  });
 });

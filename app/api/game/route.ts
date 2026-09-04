@@ -3,12 +3,17 @@ import { runGameTurn } from "@/lib/game/orchestrator";
 import { parseChatRequest } from "@/lib/game/validation";
 
 export async function POST(request: Request) {
+  let input;
   try {
-    const input = parseChatRequest(await request.json());
+    input = parseChatRequest(await request.json());
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : "Invalid request." }, { status: 400 });
+  }
+  try {
     const ai = await getMurderGameAi();
     return Response.json(await runGameTurn(input, ai.invokeLLM));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected server error.";
-    return Response.json({ error: message }, { status: message.startsWith("AI_NOT_CONNECTED") ? 503 : 400 });
+    console.error("Ollama game turn failed:", error);
+    return Response.json({ error: "The narrator cannot reach Ollama. Check that Tailscale is connected and try again." }, { status: 502 });
   }
 }

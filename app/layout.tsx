@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import "./game.css";
 
 export const metadata: Metadata = {
   title: "The Last Broadcast | Blackwood Archive",
