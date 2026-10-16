@@ -8,6 +8,14 @@ export const CASE_FILE: CaseRecord = {
   objective: "Search the manor, question its occupants, and identify Arthur's killer.",
 };
 
+export const PLAYER_CHARACTER = {
+  name: "Detective Inspector Rowan Vale",
+  role: "Detective Inspector and longtime friend of Arthur Blackwood",
+  reasonForVisit: "Arthur sent Rowan an urgent, unsigned note asking for a private meeting at Blackwood Manor that evening.",
+  personalStake: "The note warned that someone in the household was in danger, but gave no name or details.",
+  arrival: "Rowan arrived shortly before 10:30 PM. Arthur was found dead in his study soon after.",
+};
+
 export const PUBLIC_LOCATIONS = [
   { id: "study", name: "The Study", summary: "The murder scene. Arthur lies beside his desk beneath a broken window.", people: ["mercer"] },
   { id: "library", name: "The Library", summary: "Tall shelves, dying embers, and a chair angled toward the study door.", people: ["eleanor"] },

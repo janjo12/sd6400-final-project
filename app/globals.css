@@ -1,5 +1,3 @@
-@import "tailwindcss";
-
 :root {
   --ink: #191915;
   --paper: #eee9dc;
@@ -9,7 +7,8 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font-family: Arial, sans-serif; }
+html { min-height: 100%; }
+body { min-height: 100vh; margin: 0; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font-family: Arial, sans-serif; }
 button, input { color: inherit; font: inherit; }
 button { cursor: pointer; }
 button:hover:not(:disabled) { opacity: 0.72; }
@@ -40,6 +39,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .case-heading { padding: 44px 4vw 30px; border-bottom: 1px solid var(--ink); }
 .case-heading h1 { margin: 12px 0 14px; font: italic 400 clamp(42px, 6vw, 76px)/0.92 Georgia, serif; }
 .case-heading > p:last-child { color: #696456; font: 15px Georgia, serif; }
+.case-heading .character-intro { max-width: 660px; margin-top: 20px; color: var(--ink); font: italic 16px/1.55 Georgia, serif; }
+.character-intro strong { font-style: normal; }
 .eyebrow, .section-label { color: var(--red); font-size: 10px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; }
 
 .case-grid { min-height: calc(100vh - 220px); max-width: 1500px; margin: auto; display: grid; grid-template-columns: 260px minmax(360px, 1fr) 250px; }
@@ -112,6 +113,27 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .modal .accuse { margin-top: 22px; }
 .modal-cancel { width: 100%; padding: 13px; border: 0; background: transparent; color: var(--ink); font: 12px Georgia, serif; text-decoration: underline; }
 
+.player-layout { width: min(920px, calc(100% - 48px)); min-height: 440px; margin: 64px auto; display: grid; grid-template-columns: minmax(250px, 0.8fr) minmax(320px, 1.2fr); border: 1px solid var(--ink); background: #f8f4e8aa; }
+.scene-card { padding: 28px; border-right: 1px solid var(--line); }
+.scene-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.scene-heading h2 { margin: 11px 0; font: italic 30px Georgia, serif; }
+.live-mark { display: flex; align-items: center; gap: 7px; padding-top: 3px; color: #625d51; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.live-mark i { width: 7px; height: 7px; border-radius: 50%; background: #577b55; box-shadow: 0 0 0 4px #577b5520; }
+.scene-description { min-height: 86px; color: #625d51; font: italic 16px/1.55 Georgia, serif; }
+.nearby { padding-top: 16px; border-top: 1px solid var(--line); }
+.nearby ul { padding: 0; margin: 0; list-style: none; }
+.nearby li { padding: 10px 0; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--line); font: 15px Georgia, serif; }
+.nearby li span, .empty-nearby, .updated-at { color: #777064; font-size: 11px; }
+.updated-at { margin-top: 16px; }
+.play-area { min-width: 0; display: flex; flex-direction: column; }
+.history-bar { min-height: 58px; padding: 0 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.history-toggle { padding: 7px 10px; border: 1px solid var(--line); background: transparent; font-size: 11px; }
+.history-list { flex: 1; max-height: 480px; padding: 22px; overflow: auto; }
+.history-list .message { grid-template-columns: 64px minmax(0, 1fr); margin-bottom: 20px; gap: 10px; }
+.history-list .message.user { padding-left: 0; }
+.history-list .message p { font-size: 15px; }
+.composer { margin-top: auto; }
+
 @media (max-width: 950px) {
   .case-grid { grid-template-columns: 210px 1fr; }
   .brief-panel { grid-column: 1 / -1; border-top: 1px solid var(--ink); border-left: 0; }
@@ -126,4 +148,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
   .case-panel section + section { margin-top: 24px; }
   .message { grid-template-columns: 1fr; gap: 6px; }
   .message.user { padding-left: 0; }
+  .player-layout { width: calc(100% - 28px); margin: 28px auto; display: flex; flex-direction: column; }
+  .scene-card { border-right: 0; border-bottom: 1px solid var(--line); }
+  .scene-description { min-height: 0; }
 }

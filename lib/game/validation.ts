@@ -1,4 +1,6 @@
 import { PUBLIC_LOCATIONS } from "./case-public";
+import { EVIDENCE, LOCATIONS, SUSPECTS } from "./case-data";
+import { verifyInvestigationState } from "./state-integrity";
 import type { ChatRequest, GameMessage, GameState } from "./types";
 const roles = new Set(["user", "assistant", "tool"]);
 
@@ -34,6 +36,14 @@ export function parseChatRequest(value: unknown): ChatRequest {
     if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) throw new Error(`Invalid ${key}.`);
     return [...new Set(value)];
   };
-  const gameState: GameState = { location: state.location, discoveredEvidence: stringArray("discoveredEvidence"), visitedLocations: stringArray("visitedLocations"), questionedSuspects: stringArray("questionedSuspects"), messages };
+  stringArray("discoveredEvidence"); // Validate submitted state shape; only signed state is trusted.
+  const signedState = verifyInvestigationState(state.stateToken);
+  const validEvidenceIds = new Set(EVIDENCE.map(({ id }) => id));
+  const validSuspectIds = new Set(SUSPECTS.map(({ id }) => id));
+  const discoveredEvidence = (signedState?.discoveredEvidence ?? []).filter((id) => validEvidenceIds.has(id));
+  const visitedLocations = stringArray("visitedLocations").filter((id) => LOCATIONS.some((location) => location.id === id));
+  if (!visitedLocations.includes(state.location)) visitedLocations.push(state.location);
+  const questionedSuspects = (signedState?.questionedSuspects ?? []).filter((id) => validSuspectIds.has(id));
+  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
   return { message: body.message.trim(), messages, state: gameState };
 }

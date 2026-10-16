@@ -1,0 +1,42 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+export type TrustedInvestigationState = {
+  discoveredEvidence: string[];
+  questionedSuspects: string[];
+};
+
+const processKey = randomBytes(32);
+const secret = process.env.GAME_STATE_SECRET;
+
+function digest(payload: string) {
+  return createHmac("sha256", secret ?? processKey).update(payload).digest("base64url");
+}
+
+function canonicalize(state: TrustedInvestigationState) {
+  return JSON.stringify({
+    discoveredEvidence: [...new Set(state.discoveredEvidence)].sort(),
+    questionedSuspects: [...new Set(state.questionedSuspects)].sort(),
+  });
+}
+
+export function signInvestigationState(state: TrustedInvestigationState) {
+  const payload = Buffer.from(canonicalize(state)).toString("base64url");
+  return `${payload}.${digest(payload)}`;
+}
+
+export function verifyInvestigationState(token: unknown): TrustedInvestigationState | null {
+  if (typeof token !== "string") return null;
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra !== undefined) return null;
+  const expected = Buffer.from(digest(payload));
+  const actual = Buffer.from(signature);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+    if (!Array.isArray(parsed.discoveredEvidence) || !parsed.discoveredEvidence.every((id) => typeof id === "string")) return null;
+    if (!Array.isArray(parsed.questionedSuspects) || !parsed.questionedSuspects.every((id) => typeof id === "string")) return null;
+    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects };
+  } catch {
+    return null;
+  }
+}
