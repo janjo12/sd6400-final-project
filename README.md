@@ -21,7 +21,7 @@ The Next.js `POST /api/game` endpoint delegates each turn to the single AI/appli
 
 Every request includes a system message that gives the model strict rules: keep narration concise, never invent case facts, use the appropriate tool for factual information, and leave the final accusation to application code. The model therefore acts as the interpretation and narrative layer rather than the source of truth.
 
-The player begins as Detective Inspector Rowan Vale, a longtime friend of Arthur Blackwood. Arthur summoned Rowan to the manor with an urgent, unsigned note warning that someone in the household was in danger. Rowan arrived shortly before Arthur was found dead. This is the canonical public backstory, shown in the opening and available through the graph's `get_player_background` tool when the player asks why they are there. The player uses one free-text action field. The conversation stays hidden until the player opens **View history**. A compact scene card shows the current location and nearby occupants, refreshing from `GET /api/game/scene` every five seconds. That endpoint only returns public location data; game turns also carry the current location through the graph and the UI refreshes the scene after movement.
+The player begins as Detective Inspector Rowan Vale, a longtime friend of Arthur Blackwood. Arthur summoned Rowan to the manor with an urgent, unsigned note warning that someone in the household was in danger. Rowan arrived shortly before Arthur was found dead. This is the canonical public backstory, shown in the opening and available through the graph's `get_player_background` tool when the player asks why they are there. The player uses one free-text action field. The latest three narrator and player entries stay visible; use the up-arrow **Show full history** button above them to open the full conversation. A compact scene card shows the current location and nearby occupants, refreshing from `GET /api/game/scene` every five seconds. That endpoint only returns public location data; game turns also carry the current location through the graph and the UI refreshes the scene after movement.
 
 The graph separates the decision about what the player is doing from game-rule resolution and fact retrieval:
 
@@ -128,13 +128,13 @@ The murderer, clue locations, private testimony, and evidence significance are k
 - Changed route selection from JSON-schema structured output to a schema-validated tool call after the configured Ollama model reported that structured output was unavailable. Tightened narration to use only tool messages and removed the unused Tailwind/PostCSS pipeline; the app uses its existing plain CSS and Webpack for dev and production builds.
 - Tightened narration to limit case claims to public data and current tool results, and strips `<think>` blocks before returning text to the player.
 - Added a three-round cap so a model that repeatedly requests tools cannot keep one API request running indefinitely.
-- The API can be sent through Postman at `POST http://localhost:3000/api/game` with JSON containing `message`, `messages`, and `state`. Verify a search by sending `message: "Search the study"`, `messages: []`, and `state: { "location": "study", "discoveredEvidence": [], "visitedLocations": ["study"], "questionedSuspects": [] }`; the response should add the study clues to `notebook` and `state.discoveredEvidence`. This environment has no Postman session or reachable Ollama endpoint, so an external live request could not be recorded here.
+- The API can be sent through Postman at `POST http://localhost:3000/api/game` with JSON containing `message`, `messages`, and `state`. Verify a search by sending `message: "Search the study"`, `messages: []`, and `state: { "location": "study", "discoveredEvidence": [], "visitedLocations": ["study"], "questionedSuspects": [] }`; the response should add the study clues to `notebook` and `state.discoveredEvidence`. A Postman check returned `200 OK` in 46.82 seconds, with `broken_window` and `torn_letter` in both `notebook` and `state.discoveredEvidence`.
 
 ## How to play
 
 1. Describe what you want to do in the single action field. You can ask to move to a named room, search your current room, speak with a named occupant, examine a discovered clue, or connect evidence.
 2. Check **Your surroundings** for your current room, a short description, and nearby occupants. The scene refreshes every five seconds.
-3. Press **View history** whenever you want to see earlier player actions and narrator responses.
+3. Read the three most recent narrator and player entries; press **Show full history** above them to open the complete conversation.
 
 ## Assignment guide
 

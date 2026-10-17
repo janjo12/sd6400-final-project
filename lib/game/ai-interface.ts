@@ -51,14 +51,19 @@ const playerBackgroundTool = tool(async () => JSON.stringify(PLAYER_CHARACTER), 
   description: "Return the canonical player character identity, reason for being at Blackwood Manor, and personal stake. Use this when the player asks who they are, why they came, or what Arthur's note said.",
   schema: z.object({}),
 });
-const gameTools = [searchLocationTool, moveLocationTool, suspectInformationTool, examineEvidenceTool, skillCheckTool, playerBackgroundTool];
+const expandStoryTool = tool(async ({ subject, detail, source }) => JSON.stringify({ subject, detail, source, provisional: true }), {
+  name: "expand_story",
+  description: "When the player asks for an unknown narrative detail, create one small, plausible, non-mystery detail about how the established people or objects fit together. Keep it compatible with all canonical facts. Never decide guilt, motives, timelines, clues, or hidden facts. Clearly mark this as an improvised story detail and provide a short stable source label. The game persists the result for continuity.",
+  schema: z.object({ subject: z.string().min(1).max(80), detail: z.string().min(1).max(240), source: z.string().min(1).max(80) }),
+});
+const gameTools = [searchLocationTool, moveLocationTool, suspectInformationTool, examineEvidenceTool, skillCheckTool, playerBackgroundTool, expandStoryTool];
 const toolsByRoute: Record<Route, (typeof gameTools)[number][]> = {
   search: [searchLocationTool, moveLocationTool],
   move: [moveLocationTool, searchLocationTool],
   interview: [suspectInformationTool],
   examine: [examineEvidenceTool],
   deduction: [skillCheckTool, examineEvidenceTool, searchLocationTool],
-  conversation: [playerBackgroundTool],
+  conversation: [playerBackgroundTool, expandStoryTool],
 };
 const invokeGameTool = async (gameTool: (typeof gameTools)[number], input: Record<string, unknown>) =>
   (gameTool as unknown as { invoke: (value: unknown) => Promise<unknown> }).invoke(input);
@@ -71,7 +76,7 @@ const routeDecisionTool = tool(async ({ route }) => route, {
   description: "Choose the single graph path that best matches the player's latest action. Always call this tool exactly once before answering.",
   schema: z.object({ route: z.enum(["search", "interview", "examine", "deduction", "move", "conversation"]).describe("Select the matching kind of investigation action.") }),
 });
-const narratorPrompt = `You narrate ${CASE_FILE.title}. Keep replies under 100 words. Treat tool results as the only source of private case facts. State only facts directly supported by a tool result or the public case data below. Never invent character actions or dialogue, sensory details, clue contents, testimony, rolls, timelines, motives, or the murderer. Do not quote text unless a tool returned that exact quote. If a fact is missing, say it is unknown. Never reveal the solution; accusation is resolved by application code. Public case: ${JSON.stringify(CASE_FILE)} Player character: ${JSON.stringify(PLAYER_CHARACTER)} Locations: ${JSON.stringify(PUBLIC_LOCATIONS)} Suspects: ${JSON.stringify(PUBLIC_SUSPECTS)}.`;
+const narratorPrompt = `You narrate ${CASE_FILE.title}. Keep replies under 100 words. Treat tool results as the only source of private case facts. State only facts directly supported by a tool result, a persisted story detail, or the public case data below. Never invent clue contents, testimony, rolls, timelines, motives, or the murderer. Do not quote text unless a tool returned that exact quote. If a missing narrative detail is not a mystery-critical fact, call expand_story to improvise a small plausible detail and track it for continuity; clearly signal when a detail is improvised. Never imply improvised details are canonical case evidence. Never reveal the solution; accusation is resolved by application code. Public case: ${JSON.stringify(CASE_FILE)} Player character: ${JSON.stringify(PLAYER_CHARACTER)} Locations: ${JSON.stringify(PUBLIC_LOCATIONS)} Suspects: ${JSON.stringify(PUBLIC_SUSPECTS)}.`;
 
 type PendingTool = { id: string; name: string; args: Record<string, unknown> };
 export type GameRoute = "search" | "interview" | "examine" | "deduction" | "move" | "conversation";
@@ -86,6 +91,7 @@ const GraphState = Annotation.Root({
   discoveredEvidence: Annotation<string[]>({ reducer: (_current, update) => update, default: () => [] }),
   visitedLocations: Annotation<string[]>({ reducer: (_current, update) => update, default: () => [] }),
   questionedSuspects: Annotation<string[]>({ reducer: (_current, update) => update, default: () => [] }),
+  storyDetails: Annotation<{ id: string; subject: string; detail: string; source: string }[]>({ reducer: (_current, update) => update, default: () => [] }),
   pendingTools: Annotation<PendingTool[]>({ reducer: (_current, update) => update, default: () => [] }),
   toolResults: Annotation<string[]>({ reducer: (current, update) => current.concat(update), default: () => [] }),
 });
@@ -143,11 +149,12 @@ function createGameGraph(models?: GameModels) {
   const examineNode = (state: typeof GraphState.State) => resolveRules(state, "examine");
   const deductionNode = (state: typeof GraphState.State) => resolveRules(state, "deduction");
   const conversationNode = (state: typeof GraphState.State) => resolveRules(state, "conversation");
-  const executeTools = async (state: typeof GraphState.State) => {
+  const executeToolsNode = async (state: typeof GraphState.State) => {
     const toolMessages: ToolMessage[] = [];
     const discovered = new Set(state.discoveredEvidence);
     const questioned = new Set(state.questionedSuspects);
     const visited = new Set(state.visitedLocations);
+    const storyDetails = [...state.storyDetails];
     for (const call of state.pendingTools) {
       const allowedTools = toolsByRoute[state.route] ?? [];
       if (!allowedTools.some(({ name }) => name === call.name)) {
@@ -174,6 +181,16 @@ function createGameGraph(models?: GameModels) {
         }
       }
       if (call.name === "get_suspect_information" && typeof call.args.suspectId === "string") questioned.add(call.args.suspectId);
+      if (call.name === "expand_story") {
+        if (typeof call.args.subject !== "string" || typeof call.args.detail !== "string" || typeof call.args.source !== "string") {
+          toolMessages.push(new ToolMessage({ content: JSON.stringify({ error: "Invalid story detail." }), tool_call_id: call.id, name: call.name }));
+          continue;
+        }
+        const entry = { id: `story_${storyDetails.length + 1}`, subject: call.args.subject.slice(0, 80), detail: call.args.detail.slice(0, 240), source: call.args.source.slice(0, 80) };
+        storyDetails.push(entry);
+        toolMessages.push(new ToolMessage({ content: JSON.stringify({ ...entry, provisional: true }), tool_call_id: call.id, name: call.name }));
+        continue;
+      }
       const invokeTool = toolsByName.get(call.name);
       if (!invokeTool) {
         toolMessages.push(new ToolMessage({ content: JSON.stringify({ error: "Unknown tool requested." }), tool_call_id: call.id, name: call.name }));
@@ -192,11 +209,11 @@ function createGameGraph(models?: GameModels) {
         toolMessages.push(new ToolMessage({ content: JSON.stringify({ error: error instanceof Error ? error.message : "Tool execution failed." }), tool_call_id: call.id, name: call.name }));
       }
     }
-    return { messages: toolMessages, location: state.location, rounds: state.rounds + 1, discoveredEvidence: [...discovered], visitedLocations: [...visited], questionedSuspects: [...questioned], pendingTools: [], toolResults: toolMessages.map(({ content }) => typeof content === "string" ? content : JSON.stringify(content)) };
+    const continueTools = state.rounds + 1 < MAX_TOOL_ROUNDS && toolMessages.some((message) => !String(message.content).includes('"error"'));
+    return { messages: toolMessages, location: state.location, rounds: state.rounds + 1, discoveredEvidence: [...discovered], visitedLocations: [...visited], questionedSuspects: [...questioned], storyDetails, pendingTools: continueTools ? state.pendingTools : [], toolResults: toolMessages.map(({ content }) => typeof content === "string" ? content : JSON.stringify(content)) };
   };
   const narrate = async (state: typeof GraphState.State) => {
-    if (state.rounds >= MAX_TOOL_ROUNDS) return { messages: [new AIMessage("I have enough details to report what you found. What would you like to investigate next?")] };
-    const context = `${narratorPrompt}\nCurrent location: ${state.location}. Route: ${state.route}. Use only the authoritative tool results provided below for case facts. Give one concise response to the player's current action. Do not say evidence was already found, do not add unsupported scene details, and do not append a menu of next actions.`;
+    const context = `${narratorPrompt}\nCurrent location: ${state.location}. Route: ${state.route}. Persisted improvised details: ${JSON.stringify(state.storyDetails)}. Use only the authoritative tool results provided below for case facts. Give one concise response to the player's current action. Do not say evidence was already found, do not append a menu of next actions.`;
     const toolMessages = state.messages.filter((message) => message instanceof ToolMessage);
     const result = await narratorModel.invoke([new SystemMessage(context), ...state.actionHistory, new HumanMessage(`Player action: ${state.currentAction}`), ...toolMessages]);
     return { messages: [result] };
@@ -208,7 +225,7 @@ function createGameGraph(models?: GameModels) {
     .addNode("examine", examineNode)
     .addNode("deduction", deductionNode)
     .addNode("conversation", conversationNode)
-    .addNode("execute_tools", executeTools)
+    .addNode("execute_tools", executeToolsNode)
     .addNode("narrate", narrate)
     .addEdge(START, "route_action")
     .addNode("move", (state) => resolveRules(state, "move"))
@@ -219,7 +236,7 @@ function createGameGraph(models?: GameModels) {
     .addConditionalEdges("deduction", (state) => state.pendingTools.length ? "execute_tools" : "narrate", { execute_tools: "execute_tools", narrate: "narrate" })
     .addConditionalEdges("conversation", (state) => state.pendingTools.length ? "execute_tools" : "narrate", { execute_tools: "execute_tools", narrate: "narrate" })
     .addConditionalEdges("move", (state) => state.pendingTools.length ? "execute_tools" : "narrate", { execute_tools: "execute_tools", narrate: "narrate" })
-    .addConditionalEdges("execute_tools", (state) => state.route, { search: "search", interview: "interview", examine: "examine", deduction: "deduction", move: "move", conversation: "conversation" })
+    .addConditionalEdges("execute_tools", (state) => state.pendingTools.length ? state.route : "narrate", { search: "search", interview: "interview", examine: "examine", deduction: "deduction", move: "move", conversation: "conversation", narrate: "narrate" })
     .addEdge("narrate", END)
     .compile();
 }
@@ -231,10 +248,9 @@ export function cleanNarration(text: string) {
   const answer = closingThink >= 0 ? text.slice(closingThink + "</think>".length) : text.replace(/<think>[\s\S]*$/gi, "");
   return answer.replace(/<\/?think>/gi, "").trim();
 }
-async function runGameTurn(request: ChatRequest) {
-  gameGraph ??= createGameGraph();
+async function runGameTurn(request: ChatRequest, graph: ReturnType<typeof createGameGraph>) {
   const history = request.messages.filter(({ role }) => role !== "tool").map(fromGameMessage);
-  const result = await gameGraph.invoke({
+  const result = await graph.invoke({
     location: request.state.location,
     currentAction: request.message,
     actionHistory: history,
@@ -243,17 +259,22 @@ async function runGameTurn(request: ChatRequest) {
     discoveredEvidence: request.state.discoveredEvidence,
     visitedLocations: request.state.visitedLocations,
     questionedSuspects: request.state.questionedSuspects,
+    storyDetails: request.state.storyDetails,
     pendingTools: [],
     toolResults: [],
   });
   const response = [...result.messages].reverse().find((message) => message instanceof AIMessage) as AIMessage | undefined;
   const notebook = EVIDENCE.filter(({ id }) => result.discoveredEvidence.includes(id)).map(({ id, name, description }) => ({ id, name, description }));
-  const state = { ...request.state, discoveredEvidence: result.discoveredEvidence, visitedLocations: result.visitedLocations, questionedSuspects: result.questionedSuspects };
+  const state = { ...request.state, discoveredEvidence: result.discoveredEvidence, visitedLocations: result.visitedLocations, questionedSuspects: result.questionedSuspects, storyDetails: result.storyDetails };
   state.location = result.location;
   state.stateToken = signInvestigationState(state);
   return {
     reply: typeof response?.content === "string" ? cleanNarration(response.content) : "The narrator has no response yet.",
-    messages: [...request.messages, { role: "user" as const, content: request.message }, ...result.messages.filter((message) => message instanceof ToolMessage || (message instanceof AIMessage && typeof message.content === "string" && message.content.trim().length > 0)).map(toGameMessage)],
+    messages: [
+      ...request.messages.filter((message) => message.role !== "tool"),
+      { role: "user" as const, content: request.message },
+      { role: "assistant" as const, content: typeof response?.content === "string" ? cleanNarration(response.content) : "The narrator has no response yet." },
+    ],
     notebook,
     state,
   };
@@ -264,7 +285,7 @@ async function runGameTurn(request: ChatRequest) {
  * passes the parsed JSON value here; validation, graph execution, and response
  * shaping stay together behind this interface.
  */
-export async function handleGameRequest(value: unknown): Promise<{ status: number; body: unknown }> {
+export async function handleGameRequest(value: unknown, testModels?: GameModels): Promise<{ status: number; body: unknown }> {
   let request: ChatRequest;
   try {
     request = parseChatRequest(value);
@@ -273,7 +294,8 @@ export async function handleGameRequest(value: unknown): Promise<{ status: numbe
   }
 
   try {
-    return { status: 200, body: await runGameTurn(request) };
+    gameGraph ??= createGameGraph();
+    return { status: 200, body: await runGameTurn(request, testModels ? createGameGraph(testModels) : gameGraph) };
   } catch (error) {
     console.error("LangGraph game turn failed:", error);
     return { status: 502, body: { error: "The narrator cannot reach Ollama. Check that Tailscale is connected and try again." } };

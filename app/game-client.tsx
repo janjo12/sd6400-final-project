@@ -5,7 +5,7 @@ import { CASE_FILE, PLAYER_CHARACTER, PUBLIC_LOCATIONS } from "@/lib/game/case-p
 import type { GameMessage, GameState } from "@/lib/game/types";
 
 const opener: GameMessage = { role: "assistant", content: `${PLAYER_CHARACTER.name}, you came to Blackwood Manor because Arthur sent you an urgent, unsigned note asking for a private meeting. You and Arthur were longtime friends. The note warned that someone in the household was in danger, but did not say who. You arrived shortly before 10:30 PM. Before you could meet, Arthur was found dead in his study. The storm has sealed the manor, and the three remaining occupants each have a reason to hide something. Find out what happened—and why Arthur summoned you.` };
-const initialState: GameState = { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], messages: [opener] };
+const initialState: GameState = { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], storyDetails: [], messages: [opener] };
 type Nearby = { name: string; role: string }[];
 
 export default function GameClient() {
@@ -47,6 +47,7 @@ export default function GameClient() {
   }
 
   const entries = game.messages.filter((entry) => entry.role !== "tool" && entry.content);
+  const visibleEntries = historyOpen ? entries : entries.slice(-3);
   const nearby = scene?.nearby ?? location.people.map((id) => ({ name: id, role: "At this location" }));
 
   return <main className="game-shell">
@@ -60,8 +61,15 @@ export default function GameClient() {
         <p className="updated-at">{scene ? `Updated ${new Date(scene.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Updating scene…"}</p>
       </section>
       <section className="play-area">
-        <div className="history-bar"><span className="section-label">The investigation</span><button type="button" className="history-toggle" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>{historyOpen ? "Hide history" : `View history · ${entries.length}`}</button></div>
-        {historyOpen && <div className="history-list" aria-live="polite" data-testid="history-list">{entries.map((entry, index) => <article className={`message ${entry.role}`} key={`${index}-${entry.role}`}><span className="speaker">{entry.role === "user" ? "You" : "Narrator"}</span><p>{entry.content}</p></article>)}</div>}
+        <div className="history-bar"><span className="section-label">The investigation · {entries.length} entries</span></div>
+        <div className="history-panel">
+          <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list" onClick={() => setHistoryOpen((open) => !open)}>
+            <span aria-hidden="true">{historyOpen ? "⌄" : "⌃"}</span>{historyOpen ? "Show recent" : "Show full history"}
+          </button>
+          <div id="history-list" className="history-list" aria-live="polite" data-testid="history-list">
+            {visibleEntries.map((entry, index) => <article className={`message ${entry.role}`} key={`${index}-${entry.role}`}><span className="speaker">{entry.role === "user" ? "You" : "Narrator"}</span><p>{entry.content}</p></article>)}
+          </div>
+        </div>
         <form onSubmit={act} className="composer"><label htmlFor="action">What do you want to do?</label><div><input id="action" maxLength={500} value={action} onChange={(event) => setAction(event.target.value)} placeholder="Describe your action…" autoComplete="off"/><button disabled={busy || !action.trim()}>{busy ? "Working…" : "Do"}</button></div></form>
       </section>
     </section>

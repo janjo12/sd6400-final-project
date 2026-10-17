@@ -126,9 +126,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .nearby li span, .empty-nearby, .updated-at { color: #777064; font-size: 11px; }
 .updated-at { margin-top: 16px; }
 .play-area { min-width: 0; display: flex; flex-direction: column; }
-.history-bar { min-height: 58px; padding: 0 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.history-toggle { padding: 7px 10px; border: 1px solid var(--line); background: transparent; font-size: 11px; }
-.history-list { flex: 1; max-height: 480px; padding: 22px; overflow: auto; }
+.history-bar { min-height: 48px; padding: 0 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+.history-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.history-toggle { align-self: center; margin: 10px 0 0; padding: 5px 10px; border: 1px solid var(--line); background: transparent; display: flex; align-items: center; gap: 7px; font-size: 11px; }
+.history-toggle span { color: var(--red); font-size: 16px; line-height: 0.8; }
+.history-list { flex: 1; max-height: 480px; padding: 16px 22px 22px; overflow: auto; }
 .history-list .message { grid-template-columns: 64px minmax(0, 1fr); margin-bottom: 20px; gap: 10px; }
 .history-list .message.user { padding-left: 0; }
 .history-list .message p { font-size: 15px; }

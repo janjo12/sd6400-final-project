@@ -44,6 +44,7 @@ export function parseChatRequest(value: unknown): ChatRequest {
   const visitedLocations = stringArray("visitedLocations").filter((id) => LOCATIONS.some((location) => location.id === id));
   if (!visitedLocations.includes(state.location)) visitedLocations.push(state.location);
   const questionedSuspects = (signedState?.questionedSuspects ?? []).filter((id) => validSuspectIds.has(id));
-  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
+  const storyDetails = (signedState?.storyDetails ?? []).slice(0, 50);
+  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, storyDetails, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
   return { message: body.message.trim(), messages, state: gameState };
 }

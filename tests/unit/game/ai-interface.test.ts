@@ -80,9 +80,18 @@ describe("LangGraph investigation workflow", () => {
   it("uses the canonical player-background tool for questions about the invitation", async () => {
     const { models, boundRoutes } = makeModels("conversation", [{ id: "background-1", name: "get_player_background", args: {} }]);
     const result = await createGameGraphForTest(models).invoke({ ...initialState, currentAction: "Why did Arthur invite me?" });
-    expect(boundRoutes).toContainEqual(["get_player_background"]);
+    expect(boundRoutes).toContainEqual(["get_player_background", "expand_story"]);
     expect(result.toolResults.join(" ")).toContain("urgent, unsigned note");
     expect(result.toolResults.join(" ")).toContain("Detective Inspector Rowan Vale");
+  });
+
+  it("returns exactly one assistant message for a turn that expands story continuity", async () => {
+    const { models } = makeModels("conversation", [{ id: "expand-1", name: "expand_story", args: { subject: "Arthur's note", detail: "It was written in his familiar hand.", source: "the player's longstanding friendship" } }]);
+    const response = await handleGameRequest({ message: "How did I recognize the unsigned note?", messages: [], state: { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], storyDetails: [], messages: [] } }, models);
+    expect(response.status).toBe(200);
+    const body = response.body as { messages: { role: string; content: string }[]; state: { storyDetails: unknown[] } };
+    expect(body.messages.filter(({ role }) => role === "assistant")).toHaveLength(1);
+    expect(body.state.storyDetails).toHaveLength(1);
   });
 
   it("lets the conversation route answer ordinary chat without requesting private background facts", async () => {
@@ -105,6 +114,6 @@ describe("LangGraph investigation workflow", () => {
     expect(boundRoutes).toContainEqual(["search_location", "move_to_location"]);
     expect(result.rounds).toBe(3);
     expect(result.toolResults).toHaveLength(3);
-    expect(result.messages.at(-1)).toMatchObject({ content: expect.stringContaining("enough details") });
+    expect(result.messages.filter((message) => message instanceof AIMessage && !message.tool_calls?.length)).toHaveLength(1);
   });
 });

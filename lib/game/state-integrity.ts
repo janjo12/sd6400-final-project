@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 export type TrustedInvestigationState = {
   discoveredEvidence: string[];
   questionedSuspects: string[];
+  storyDetails?: { id: string; subject: string; detail: string; source: string }[];
 };
 
 const processKey = randomBytes(32);
@@ -16,6 +17,7 @@ function canonicalize(state: TrustedInvestigationState) {
   return JSON.stringify({
     discoveredEvidence: [...new Set(state.discoveredEvidence)].sort(),
     questionedSuspects: [...new Set(state.questionedSuspects)].sort(),
+    storyDetails: state.storyDetails ?? [],
   });
 }
 
@@ -35,7 +37,8 @@ export function verifyInvestigationState(token: unknown): TrustedInvestigationSt
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
     if (!Array.isArray(parsed.discoveredEvidence) || !parsed.discoveredEvidence.every((id) => typeof id === "string")) return null;
     if (!Array.isArray(parsed.questionedSuspects) || !parsed.questionedSuspects.every((id) => typeof id === "string")) return null;
-    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects };
+    if (parsed.storyDetails !== undefined && (!Array.isArray(parsed.storyDetails) || !parsed.storyDetails.every((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && typeof entry.subject === "string" && typeof entry.detail === "string" && typeof entry.source === "string"))) return null;
+    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects, storyDetails: (parsed.storyDetails ?? []) as TrustedInvestigationState["storyDetails"] };
   } catch {
     return null;
   }

@@ -9,7 +9,7 @@ describe("player screen", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders a compact scene card and one action field with history hidden", async () => {
+  it("renders a compact scene card, the recent history, and one action field", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).startsWith("/api/game/scene")) return Response.json({ id: "study", name: "The Study", summary: "A broken window overlooks the desk.", nearby: [{ name: "Dr. Mercer", role: "Family physician" }], updatedAt: "2026-01-01T12:00:00.000Z" });
       throw new Error("Unexpected request");
@@ -18,12 +18,13 @@ describe("player screen", () => {
 
     const { container } = render(<GameClient />);
     expect(screen.getByRole("heading", { name: "The Study" })).toBeTruthy();
-    expect(screen.getByText(/Detective Inspector Rowan Vale/)).toBeTruthy();
+    expect(screen.getAllByText(/Detective Inspector Rowan Vale/)).toHaveLength(2);
     expect(screen.getByText(/urgent note brought you here tonight/)).toBeTruthy();
     await waitFor(() => expect(screen.getByText("A broken window overlooks the desk.")).toBeTruthy());
     await waitFor(() => expect(screen.getByText("Dr. Mercer")).toBeTruthy());
     expect(screen.getByRole("textbox", { name: "What do you want to do?" })).toBeTruthy();
-    expect(screen.queryByTestId("history-list")).toBeNull();
+    expect(screen.getByTestId("history-list").textContent).toMatch(/urgent, unsigned note/);
+    expect(screen.getByRole("button", { name: /Show full history/ }).getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll(".composer input")).toHaveLength(1);
     expect(container.querySelectorAll(".composer button")).toHaveLength(1);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/game/scene?location=study", { cache: "no-store" }));
@@ -43,14 +44,15 @@ describe("player screen", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<GameClient />);
-    fireEvent.click(screen.getByRole("button", { name: /View history/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Show full history/ }));
     expect(screen.getByText(/Arthur’s longtime friend/)).toBeTruthy();
     const textbox = screen.getByRole("textbox", { name: "What do you want to do?" });
     fireEvent.change(textbox, { target: { value: "Search this room" } });
     fireEvent.click(screen.getByRole("button", { name: "Do" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/game", expect.any(Object)));
-    fireEvent.click(screen.getByRole("button", { name: /Hide history/ }));
-    fireEvent.click(screen.getByRole("button", { name: /View history/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Show recent/ }));
+    expect(screen.getAllByText(/Arthur’s longtime friend/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Show full history/ }));
     expect(screen.getByText("You find a torn letter.")).toBeTruthy();
   });
 

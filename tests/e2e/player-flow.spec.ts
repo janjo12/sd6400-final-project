@@ -20,12 +20,13 @@ test("player can inspect surroundings, send an action, and reveal the chat histo
   await expect(page.getByRole("heading", { name: "The Study" })).toBeVisible();
   await expect(page.getByText(/urgent note brought you here tonight/)).toBeVisible();
   await expect(page.getByText("Dr. Mercer")).toBeVisible();
-  await expect(page.getByTestId("history-list")).toHaveCount(0);
+  await expect(page.getByTestId("history-list")).toContainText(/urgent, unsigned note/);
+  await expect(page.getByRole("button", { name: /Show full history/ })).toHaveAttribute("aria-expanded", "false");
 
   await page.getByRole("textbox", { name: "What do you want to do?" }).fill("Search the study");
   await page.getByRole("button", { name: "Do" }).click();
-  await expect(page.getByRole("button", { name: /View history · 3/ })).toBeVisible();
-  await page.getByRole("button", { name: /View history/ }).click();
+  await expect(page.getByRole("button", { name: /Show full history/ })).toBeVisible();
+  await page.getByRole("button", { name: /Show full history/ }).click();
   await expect(page.getByTestId("history-list")).toContainText("Search the study");
   await expect(page.getByTestId("history-list")).toContainText("You find a torn will draft.");
 });
