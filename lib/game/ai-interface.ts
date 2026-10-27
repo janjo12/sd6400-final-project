@@ -1,6 +1,6 @@
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
-import { ChatOllama } from "@langchain/ollama";
+import { ChatOpenAI } from "@langchain/openai";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { EVIDENCE, LOCATIONS, SUSPECTS } from "./case-data";
@@ -10,8 +10,8 @@ import { signInvestigationState } from "./state-integrity";
 import { parseChatRequest } from "./validation";
 import type { ChatRequest, GameMessage } from "./types";
 
-const OLLAMA_HOST = "http://golem:11434";
-const OLLAMA_MODEL = "qwen3.8:27b-nvfp4";
+const GOLEM_BASE_URL = process.env.GOLEM_BASE_URL ?? "http://golem:4000/v1";
+const GOLEM_MODEL = process.env.GOLEM_MODEL ?? "Qwen3.8-27B";
 const MAX_TOOL_ROUNDS = 3;
 const locationIds = LOCATIONS.map(({ id }) => id) as [string, ...string[]];
 const suspectIds = SUSPECTS.map(({ id }) => id) as [string, ...string[]];
@@ -101,12 +101,6 @@ function fromGameMessage(message: GameMessage): BaseMessage {
   if (message.role === "tool") return new HumanMessage(`[Previous tool result: ${message.content}]`);
   return new HumanMessage(message.content);
 }
-function toGameMessage(message: BaseMessage): GameMessage {
-  if (message instanceof AIMessage) return { role: "assistant", content: typeof message.content === "string" ? message.content : JSON.stringify(message.content) };
-  if (message instanceof ToolMessage) return { role: "tool", toolName: message.name, content: typeof message.content === "string" ? message.content : JSON.stringify(message.content) };
-  return { role: "user", content: typeof message.content === "string" ? message.content : JSON.stringify(message.content) };
-}
-
 export type GameModels = {
   router: { invoke: (messages: BaseMessage[]) => Promise<{ route: Route }> };
   narrator: { invoke: (messages: BaseMessage[]) => Promise<AIMessage> };
@@ -114,21 +108,26 @@ export type GameModels = {
 };
 
 function createGameGraph(models?: GameModels) {
-  const model = new ChatOllama({ baseUrl: OLLAMA_HOST, model: OLLAMA_MODEL, temperature: 0 });
-  const routeToolModel = model.bindTools([routeDecisionTool]);
+  const model = models ? undefined : new ChatOpenAI({
+    apiKey: process.env.GOLEM_API_KEY,
+    configuration: { baseURL: GOLEM_BASE_URL },
+    model: GOLEM_MODEL,
+    temperature: 0,
+  });
+  const routeToolModel = model?.bindTools([routeDecisionTool]);
   const routerModel = models?.router ?? {
     invoke: async (messages: BaseMessage[]) => {
-      const response = await routeToolModel.invoke(messages);
+      const response = await routeToolModel!.invoke(messages);
       const routeCall = response.tool_calls?.find(({ name }) => name === routeDecisionTool.name);
       if (!routeCall) throw new Error("The model did not select an investigation route.");
       const route = await routeDecisionTool.invoke(routeCall.args as { route: Route });
       return { route };
     },
   };
-  const narratorModel = models?.narrator ?? model;
+  const narratorModel = models?.narrator ?? model!;
   const routeModels = new Map<Route, { invoke: (messages: BaseMessage[]) => Promise<AIMessage> }>();
   for (const route of ["search", "interview", "examine", "deduction", "move", "conversation"] as const) {
-    routeModels.set(route, models?.bindTools(toolsByRoute[route]) ?? model.bindTools(toolsByRoute[route]));
+    routeModels.set(route, models?.bindTools(toolsByRoute[route]) ?? model!.bindTools(toolsByRoute[route]));
   }
   const routeAction = async (state: typeof GraphState.State) => {
     const decision = await routerModel.invoke([new SystemMessage(routePrompt), ...state.actionHistory, new HumanMessage(state.currentAction)]);

@@ -4,7 +4,7 @@ A short murder mystery in which an LLM interprets player actions and narrates th
 
 ## Run locally
 
-The app requires Node.js, npm, and access to the Ollama server at `http://golem:11434` over Tailscale. That server must have the `qwen3.8:27b-nvfp4` model available.
+The app requires Node.js, npm, and access to the Golem OpenAI-compatible API at `http://golem:4000/v1` over Tailscale. Configure `GOLEM_API_KEY` in `.env.local`; `GOLEM_MODEL` defaults to `Qwen3.8-27B` and can be set to another model served by Golem.
 
 ```bash
 npm install
@@ -17,7 +17,7 @@ All test files are kept under `tests/`, grouped into `unit/`, `ui/`, and `e2e/`.
 
 ## How the LLM is used
 
-The Next.js `POST /api/game` endpoint delegates each turn to the single AI/application boundary in `lib/game/ai-interface.ts`. That module validates the game request, owns the complete LangGraph definition and all AI prompts/tool bindings, calls `qwen3.8:27b-nvfp4` through `ChatOllama`, and shapes the updated game response. No other application module calls the model. Ollama is reached over Tailscale at `http://golem:11434`.
+The Next.js `POST /api/game` endpoint delegates each turn to the single AI/application boundary in `lib/game/ai-interface.ts`. That module validates the game request, owns the complete LangGraph definition and all AI prompts/tool bindings, calls the configured Golem model through `ChatOpenAI`, and shapes the updated game response. No other application module calls the model. Golem is reached over Tailscale at `http://golem:4000/v1`.
 
 Every request includes a system message that gives the model strict rules: keep narration concise, never invent case facts, use the appropriate tool for factual information, and leave the final accusation to application code. The model therefore acts as the interpretation and narrative layer rather than the source of truth.
 
