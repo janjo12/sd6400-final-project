@@ -1,17 +1,12 @@
-import { PUBLIC_LOCATIONS, PUBLIC_SUSPECTS } from "@/lib/game/case-public";
+import { PUBLIC_LOCATIONS } from "@/lib/game/case-public";
+import { verifyInvestigationState } from "@/lib/game/state-integrity";
+import { buildPublicScene } from "@/lib/game/scene";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const locationId = new URL(request.url).searchParams.get("location");
-  const location = PUBLIC_LOCATIONS.find(({ id }) => id === locationId);
-  if (!location) return Response.json({ error: "Unknown location." }, { status: 400 });
-  return Response.json({
-    ...location,
-    nearby: location.people.map((id) => {
-      const { name, role } = PUBLIC_SUSPECTS.find((suspect) => suspect.id === id)!;
-      return { name, role };
-    }),
-    updatedAt: new Date().toISOString(),
-  }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  if (!PUBLIC_LOCATIONS.some(({ id }) => id === locationId)) return Response.json({ error: "Unknown location." }, { status: 400 });
+  const state = verifyInvestigationState(new URL(request.url).searchParams.get("stateToken"));
+  return Response.json(buildPublicScene(locationId!, state?.suspectLocations), { headers: { "Cache-Control": "no-store, max-age=0" } });
 }

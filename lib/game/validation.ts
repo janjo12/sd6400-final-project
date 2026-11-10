@@ -1,4 +1,4 @@
-import { PUBLIC_LOCATIONS } from "./case-public";
+import { INITIAL_SUSPECT_LOCATIONS, PUBLIC_LOCATIONS, PUBLIC_SUSPECTS } from "./case-public";
 import { EVIDENCE, LOCATIONS, SUSPECTS } from "./case-data";
 import { verifyInvestigationState } from "./state-integrity";
 import type { ChatRequest, GameMessage, GameState } from "./types";
@@ -10,7 +10,6 @@ export function parseChatRequest(value: unknown): ChatRequest {
   if (typeof body.message !== "string" || !body.message.trim()) throw new Error("Message is required.");
   if (body.message.trim().length > 500) throw new Error("Message must be 500 characters or fewer.");
   if (!Array.isArray(body.messages)) throw new Error("Messages must be an array.");
-  if (body.messages.length > 80) throw new Error("Conversation is too long.");
   const messages = body.messages.map((entry): GameMessage => {
     if (!entry || typeof entry !== "object") throw new Error("Every message must be an object.");
     const message = entry as Record<string, unknown>;
@@ -45,6 +44,7 @@ export function parseChatRequest(value: unknown): ChatRequest {
   if (!visitedLocations.includes(state.location)) visitedLocations.push(state.location);
   const questionedSuspects = (signedState?.questionedSuspects ?? []).filter((id) => validSuspectIds.has(id));
   const storyDetails = (signedState?.storyDetails ?? []).slice(0, 50);
-  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, storyDetails, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
+  const suspectLocations = { ...INITIAL_SUSPECT_LOCATIONS, ...Object.fromEntries(Object.entries(signedState?.suspectLocations ?? {}).filter(([id, location]) => PUBLIC_SUSPECTS.some((suspect) => suspect.id === id) && PUBLIC_LOCATIONS.some((room) => room.id === location))) };
+  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, storyDetails, hintsUsed: signedState?.hintsUsed ?? 0, suspectLocations, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
   return { message: body.message.trim(), messages, state: gameState };
 }

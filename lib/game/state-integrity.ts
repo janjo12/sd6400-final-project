@@ -4,6 +4,8 @@ export type TrustedInvestigationState = {
   discoveredEvidence: string[];
   questionedSuspects: string[];
   storyDetails?: { id: string; subject: string; detail: string; source: string }[];
+  hintsUsed?: number;
+  suspectLocations?: Record<string, string>;
 };
 
 const processKey = randomBytes(32);
@@ -18,6 +20,8 @@ function canonicalize(state: TrustedInvestigationState) {
     discoveredEvidence: [...new Set(state.discoveredEvidence)].sort(),
     questionedSuspects: [...new Set(state.questionedSuspects)].sort(),
     storyDetails: state.storyDetails ?? [],
+    hintsUsed: state.hintsUsed ?? 0,
+    suspectLocations: state.suspectLocations ?? {},
   });
 }
 
@@ -38,7 +42,9 @@ export function verifyInvestigationState(token: unknown): TrustedInvestigationSt
     if (!Array.isArray(parsed.discoveredEvidence) || !parsed.discoveredEvidence.every((id) => typeof id === "string")) return null;
     if (!Array.isArray(parsed.questionedSuspects) || !parsed.questionedSuspects.every((id) => typeof id === "string")) return null;
     if (parsed.storyDetails !== undefined && (!Array.isArray(parsed.storyDetails) || !parsed.storyDetails.every((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && typeof entry.subject === "string" && typeof entry.detail === "string" && typeof entry.source === "string"))) return null;
-    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects, storyDetails: (parsed.storyDetails ?? []) as TrustedInvestigationState["storyDetails"] };
+    if (parsed.hintsUsed !== undefined && (!Number.isInteger(parsed.hintsUsed) || Number(parsed.hintsUsed) < 0)) return null;
+    if (parsed.suspectLocations !== undefined && (!parsed.suspectLocations || typeof parsed.suspectLocations !== "object" || Array.isArray(parsed.suspectLocations) || !Object.entries(parsed.suspectLocations).every(([id, location]) => typeof id === "string" && typeof location === "string"))) return null;
+    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects, storyDetails: (parsed.storyDetails ?? []) as TrustedInvestigationState["storyDetails"], hintsUsed: Number(parsed.hintsUsed ?? 0), suspectLocations: (parsed.suspectLocations ?? {}) as Record<string, string> };
   } catch {
     return null;
   }

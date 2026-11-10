@@ -21,13 +21,51 @@ describe("player screen", () => {
     expect(screen.getAllByText(/Detective Inspector Rowan Vale/)).toHaveLength(2);
     expect(screen.getByText(/urgent note brought you here tonight/)).toBeTruthy();
     await waitFor(() => expect(screen.getByText("A broken window overlooks the desk.")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("Dr. Mercer")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Dr. Mercer").length).toBeGreaterThan(0));
     expect(screen.getByRole("textbox", { name: "What do you want to do?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Get a Hint" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Ready to make an accusation?" })).toBeTruthy();
     expect(screen.getByTestId("history-list").textContent).toMatch(/urgent, unsigned note/);
     expect(screen.getByRole("button", { name: /Show full history/ }).getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll(".composer input")).toHaveLength(1);
     expect(container.querySelectorAll(".composer button")).toHaveLength(1);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/game/scene?location=study", { cache: "no-store" }));
+  });
+
+  it("requests a hint through the game API", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("/api/game/scene")) return Response.json({ id: "study", name: "The Study", summary: "The murder scene.", nearby: [], updatedAt: "2026-01-01T12:00:00.000Z" });
+      expect(String(input)).toBe("/api/game");
+      expect(JSON.parse(String(init?.body)).message).toBe("Give me a hint");
+      return Response.json({ state: { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], storyDetails: [], hintsUsed: 1 }, messages: [{ role: "assistant", content: "Try searching the study." }] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GameClient />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get a Hint" }));
+    await waitFor(() => expect(screen.getByText("1 hint used")).toBeTruthy());
+    expect(screen.getByText("Try searching the study.")).toBeTruthy();
+  });
+
+  it("refreshes the current room roster after a turn using the new signed state", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/game/scene")) {
+        if (url.includes("stateToken=signed-next")) return Response.json({ id: "study", name: "The Study", summary: "The murder scene.", nearby: [{ name: "Eleanor Blackwood", role: "Victim's daughter" }, { name: "Dr. Mercer", role: "Family physician" }], updatedAt: "2026-01-01T12:00:01.000Z" });
+        return Response.json({ id: "study", name: "The Study", summary: "The murder scene.", nearby: [{ name: "Dr. Mercer", role: "Family physician" }], updatedAt: "2026-01-01T12:00:00.000Z" });
+      }
+      expect(url).toBe("/api/game");
+      expect(JSON.parse(String(init?.body)).message).toBe("Have Eleanor join me in the study");
+      return Response.json({ state: { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], storyDetails: [], hintsUsed: 0, suspectLocations: { eleanor: "study", mercer: "study", thomas: "kitchen" }, stateToken: "signed-next" }, messages: [{ role: "assistant", content: "Eleanor joins you in the study." }] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GameClient />);
+    fireEvent.change(screen.getByRole("textbox", { name: "What do you want to do?" }), { target: { value: "Have Eleanor join me in the study" } });
+    fireEvent.click(screen.getByRole("button", { name: "Do" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/game/scene?location=study&stateToken=signed-next", { cache: "no-store" }));
+    expect(screen.getAllByText("Eleanor Blackwood").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Dr. Mercer").length).toBeGreaterThan(0);
   });
 
   it("shows previous turns on demand and submits the next action", async () => {

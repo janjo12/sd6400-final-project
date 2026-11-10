@@ -98,6 +98,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .composer input { flex: 1; min-width: 0; padding: 10px 4px; border: 0; background: transparent; font: italic 16px Georgia, serif; outline: none; }
 .composer > div:last-child button { padding: 0 18px; }
 .composer button:disabled { opacity: 0.35; cursor: default; }
+.game-actions { padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }
+.game-actions button, .accusation-panel button { padding: 9px 13px; border: 1px solid var(--ink); background: transparent; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.game-actions span { color: #777064; font-size: 11px; }
+.accusation-panel { padding: 12px 24px 18px; border-top: 1px solid var(--line); }
+.accusation-panel label { display: block; margin-bottom: 8px; font-size: 9px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.accusation-panel > div { display: flex; gap: 8px; }
+.accusation-panel select { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--line); background: transparent; }
+.accusation-panel button { border-color: var(--red); background: var(--red); color: var(--cream); }
+.game-actions button:disabled, .accusation-panel button:disabled { opacity: .4; cursor: default; }
+.game-outcome { padding: 22px 24px; border-top: 1px solid var(--ink); }
+.game-outcome h2 { margin: 0 0 8px; font: italic 24px Georgia, serif; }
+.game-outcome p { margin: 0; font: 15px/1.5 Georgia, serif; }
 .topics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .topics button { padding: 7px 9px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 12px Georgia, serif; text-transform: capitalize; }
 

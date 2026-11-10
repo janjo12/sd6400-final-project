@@ -29,5 +29,9 @@ export const PUBLIC_SUSPECTS = [
   { id: "thomas", name: "Thomas Reed", role: "Groundskeeper" },
 ];
 
+export const INITIAL_SUSPECT_LOCATIONS: Record<string, string> = Object.fromEntries(
+  PUBLIC_LOCATIONS.flatMap(({ id: locationId, people }) => people.map((suspectId) => [suspectId, locationId])),
+);
+
 export const EVIDENCE_COUNT = 6;
 export type NotebookEvidence = { id: string; name: string; description: string };

@@ -4,7 +4,7 @@ A short murder mystery in which an LLM interprets player actions and narrates th
 
 ## Run locally
 
-The app requires Node.js, npm, and access to the Golem OpenAI-compatible API at `http://golem:4000/v1` over Tailscale. Configure `GOLEM_API_KEY` in `.env.local`; `GOLEM_MODEL` defaults to `Qwen3.8-27B` and can be set to another model served by Golem.
+The app requires Node.js, npm, and access to the Golem OpenAI-compatible API at `http://golem:4000/v1` over Tailscale. Configure `GOLEM_API_KEY` in `.env.local`; `GOLEM_MODEL` defaults to `Qwen3.8-Flash-Next` and can be set to another tool-capable chat model served by Golem. `GOLEM_BASE_URL`, `GOLEM_API_KEY`, and `GOLEM_MODEL` are read when the Next.js server starts, so restart `npm run dev` after changing `.env.local`.
 
 ```bash
 npm install
@@ -17,11 +17,15 @@ All test files are kept under `tests/`, grouped into `unit/`, `ui/`, and `e2e/`.
 
 ## How the LLM is used
 
-The Next.js `POST /api/game` endpoint delegates each turn to the single AI/application boundary in `lib/game/ai-interface.ts`. That module validates the game request, owns the complete LangGraph definition and all AI prompts/tool bindings, calls the configured Golem model through `ChatOpenAI`, and shapes the updated game response. No other application module calls the model. Golem is reached over Tailscale at `http://golem:4000/v1`.
+The Next.js `POST /api/game` endpoint delegates each turn to the single AI/application boundary in `lib/game/ai-interface.ts`. That module validates the game request, owns the complete LangGraph definition and all AI prompts/tool bindings, calls the configured Golem model through `ChatOpenAI`, and shapes the updated game response. No other application module calls the model. `@langchain/ollama` is installed as required by the assignment; the configured Golem endpoint uses the OpenAI-compatible protocol, so runtime calls use `@langchain/openai`.
 
 Every request includes a system message that gives the model strict rules: keep narration concise, never invent case facts, use the appropriate tool for factual information, and leave the final accusation to application code. The model therefore acts as the interpretation and narrative layer rather than the source of truth.
 
-The player begins as Detective Inspector Rowan Vale, a longtime friend of Arthur Blackwood. Arthur summoned Rowan to the manor with an urgent, unsigned note warning that someone in the household was in danger. Rowan arrived shortly before Arthur was found dead. This is the canonical public backstory, shown in the opening and available through the graph's `get_player_background` tool when the player asks why they are there. The player uses one free-text action field. The latest three narrator and player entries stay visible; use the up-arrow **Show full history** button above them to open the full conversation. A compact scene card shows the current location and nearby occupants, refreshing from `GET /api/game/scene` every five seconds. That endpoint only returns public location data; game turns also carry the current location through the graph and the UI refreshes the scene after movement.
+The player begins as Detective Inspector Rowan Vale, a longtime friend of Arthur Blackwood. Arthur summoned Rowan to the manor with an urgent, unsigned note warning that someone in the household was in danger. Rowan arrived shortly before Arthur was found dead. This is the canonical public backstory, shown in the opening and available through the graph's `get_player_background` tool when the player asks why they are there. The player uses one free-text action field. The latest three narrator and player entries stay visible; use the up-arrow **Show full history** button above them to open the full conversation. A compact scene card shows the current location and nearby occupants, refreshing from `GET /api/game/scene` every five seconds. The scene endpoint returns public room information and the occupants validated from the signed game state; game turns carry current location and character positions through the graph.
+
+**Get a Hint** asks the graph for one progress-aware next step. Hints point to an unsearched location or an unasked suspect without exposing undiscovered clue contents. The signed game state tracks hint use, and a correct accusation reports how many hints were used.
+
+The surroundings card is refreshed after every turn and every five seconds. The signed game state tracks suspect room assignments, so combined actions such as “go to the library and interview Eleanor” update the player location before resolving the interview, while explicit character movements update the roster. Multiple suspects can share a room; interviews are only resolved when the suspect is currently with the player.
 
 The graph separates the decision about what the player is doing from game-rule resolution and fact retrieval:
 
@@ -138,4 +142,4 @@ The murderer, clue locations, private testimony, and evidence significance are k
 
 ## Assignment guide
 
-See [ASSIGNMENT_GUIDE.md](./ASSIGNMENT_GUIDE.md) for the standalone assignment reference: the full graph, node responsibilities, routes and tools, state fields, API contracts, trust boundaries, and verification steps.
+The graph diagram, node responsibilities, routes and tools, state fields, API contracts, trust boundaries, and verification steps are documented in this README.
