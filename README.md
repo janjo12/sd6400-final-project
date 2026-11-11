@@ -4,7 +4,7 @@ Most of the assignment-specific decision logic is in [`lib/game/ai/ai-decision.t
 
 ## Decision graph
 
-The model is bound to seven no-argument decision tools: `search`, `interview`, `examine`, `deduction`, `move`, `investigate`, and `conversation`. It must select exactly one. A conditional routing function reads the requested tool name and follows the matching edge. Missing, invalid, or multiple choices trigger one retry; a second invalid choice raises a routing error.
+The separate Clef decision model is called through the OpenAI Decisions API (`POST /decisions`) and receives one typed choice question with seven valid routes: `search`, `interview`, `examine`, `deduction`, `move`, `investigate`, and `conversation`. Its route value feeds the conditional LangGraph branch. The Qwen model remains responsible for game-tool calls and final narration. A missing or invalid Clef choice raises a routing error rather than silently falling back to LLM route selection.
 
 ```mermaid
 flowchart TD
@@ -27,13 +27,19 @@ flowchart TD
     F --> E
 ```
 
-The decision graph receives the current action and prior conversation. Its state stores those inputs, the selected tool-call names, and the resulting `GameRoute`. Each branch returns its route to the main game graph.
+The decision graph receives the current action and recent conversation as structured input. Its state stores those inputs, the selected route, and the resulting `GameRoute`. Each branch returns its route to the main game graph.
 
 ## Game-graph integration
 
 The main graph in `ai-graphs.ts` uses that route to select an existing action node. `ai-interface.ts` binds an array of route-appropriate game tools for the action model. The executor checks the requested tool against the route and game rules, invokes that tool with its arguments, and applies successful results to game state.
 
 The selected `investigate` route is limited to one tool action per player turn and returns its outcome before the next prompt. Other routes can process up to ten tool calls per response and continue for up to three successful tool rounds. The **Investigate for me** button uses this route and increments the hint counter.
+
+## Human review for Investigate for Me
+
+The production graph checkpoints each run with a LangGraph `MemorySaver` and assigns the game a random thread ID. For **Investigate for Me**, the workflow prepares at least two distinct, validated lead plans and pauses with LangGraph `interrupt` before any plan executes. The player chooses a lead in a fixed bottom tray; a chosen plan can include travel followed by searching or interviewing. The API resumes the same thread with `Command({ resume })`. The thread ID is included only in the signed game state token, so a client cannot resume another game's thread by changing a request field.
+
+`MemorySaver` is process-local. Pending reviews survive separate API requests handled by the same server process, but are lost on restart and are not shared across multiple server instances. Production deployments requiring those guarantees should replace it with a durable shared LangGraph checkpointer. LangSmith tracing and evaluation can be enabled through standard LangChain environment variables (`LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, and optionally `LANGSMITH_PROJECT`); tracing remains disabled unless configured. Clef uses `DECISION_MODEL` (default `Clef`), `DECISION_BASE_URL` (defaults to `GOLEM_BASE_URL`), and `DECISION_API_KEY` (defaults to `GOLEM_API_KEY`). The OpenAI Decisions API must be enabled by the service at that base URL; the existing Qwen-compatible chat endpoint alone does not guarantee `/decisions` support. The decision request is text-based.
 
 ## Iteration and verification
 

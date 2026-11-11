@@ -6,6 +6,7 @@ export type TrustedInvestigationState = {
   storyDetails?: { id: string; subject: string; detail: string; source: string }[];
   hintsUsed?: number;
   suspectLocations?: Record<string, string>;
+  threadId?: string;
 };
 
 const processKey = randomBytes(32);
@@ -22,6 +23,7 @@ function canonicalize(state: TrustedInvestigationState) {
     storyDetails: state.storyDetails ?? [],
     hintsUsed: state.hintsUsed ?? 0,
     suspectLocations: state.suspectLocations ?? {},
+    ...(state.threadId ? { threadId: state.threadId } : {}),
   });
 }
 
@@ -44,7 +46,8 @@ export function verifyInvestigationState(token: unknown): TrustedInvestigationSt
     if (parsed.storyDetails !== undefined && (!Array.isArray(parsed.storyDetails) || !parsed.storyDetails.every((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && typeof entry.subject === "string" && typeof entry.detail === "string" && typeof entry.source === "string"))) return null;
     if (parsed.hintsUsed !== undefined && (!Number.isInteger(parsed.hintsUsed) || Number(parsed.hintsUsed) < 0)) return null;
     if (parsed.suspectLocations !== undefined && (!parsed.suspectLocations || typeof parsed.suspectLocations !== "object" || Array.isArray(parsed.suspectLocations) || !Object.entries(parsed.suspectLocations).every(([id, location]) => typeof id === "string" && typeof location === "string"))) return null;
-    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects, storyDetails: (parsed.storyDetails ?? []) as TrustedInvestigationState["storyDetails"], hintsUsed: Number(parsed.hintsUsed ?? 0), suspectLocations: (parsed.suspectLocations ?? {}) as Record<string, string> };
+    if (parsed.threadId !== undefined && typeof parsed.threadId !== "string") return null;
+    return { discoveredEvidence: parsed.discoveredEvidence, questionedSuspects: parsed.questionedSuspects, storyDetails: (parsed.storyDetails ?? []) as TrustedInvestigationState["storyDetails"], hintsUsed: Number(parsed.hintsUsed ?? 0), suspectLocations: (parsed.suspectLocations ?? {}) as Record<string, string>, threadId: (parsed.threadId ?? "") as string };
   } catch {
     return null;
   }

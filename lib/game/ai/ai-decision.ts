@@ -26,8 +26,12 @@ export type ToolDecision = {
   promptForLead: boolean;
 };
 
-const routePrompt = `Choose exactly one decision tool that best matches the player's latest action. Use search for searching a room, interview for asking a suspect, examine for examining discovered evidence, deduction for testing a theory, move when travel is the main request, investigate when asked to take initiative and perform one useful case-solving step, and conversation for other requests. For combined travel and investigation, choose investigate. A tool name is the route decision; do not call more than one.`;
+const routePrompt = `Choose exactly one route that best matches the player's latest action. Use search for searching a room, interview for asking a suspect, examine for examining discovered evidence, deduction for testing a theory, move when travel is the main request, investigate when asked to take initiative and perform one useful case-solving step, and conversation for other requests. For combined travel and investigation, choose investigate.`;
 const decisionRoutes: GameRoute[] = ["search", "interview", "examine", "deduction", "move", "investigate", "conversation"];
+
+export type RouteDecisionAnswer = { type: "choice"; name: string | null; choice: string | boolean; confidence: number };
+export type RouteDecisionInput = { questions: { name: string; type: "choice"; instructions: string; choices: { value: string; description: string }[] }[]; input: string };
+export type RouteDecisionRunnable = (input: RouteDecisionInput) => Promise<RouteDecisionAnswer[]>;
 
 /** Placeholder tools signal route choices; the decision graph handles them as branches. */
 export const routeDecisionTools = decisionRoutes.map((route) => tool(async () => route, {
@@ -37,7 +41,7 @@ export const routeDecisionTools = decisionRoutes.map((route) => tool(async () =>
 }));
 
 /** Builds the professor-style conditional graph that turns a route tool call into a game route. */
-export function createRouteDecisionGraph(invokeDecisionModel: (messages: BaseMessage[]) => Promise<AIMessage>) {
+export function createRouteDecisionGraph(invokeDecisionModel: (messages: BaseMessage[]) => Promise<AIMessage>, invokeClefDecision?: RouteDecisionRunnable) {
   const State = Annotation.Root({
     currentAction: Annotation<string>(),
     actionHistory: Annotation<BaseMessage[]>({ reducer: (_current, update) => update, default: () => [] }),
@@ -47,13 +51,18 @@ export function createRouteDecisionGraph(invokeDecisionModel: (messages: BaseMes
 
   const chooseRoute = async (state: typeof State.State) => {
     const messages = [new SystemMessage(routePrompt), ...state.actionHistory, new HumanMessage(state.currentAction)];
+    if (invokeClefDecision) {
+      const questions = [{ name: "route", type: "choice" as const, instructions: routePrompt, choices: decisionRoutes.map((route) => ({ value: route, description: `Route the action to ${route}.` })) }];
+      const answers = await invokeClefDecision({ questions, input: JSON.stringify({ action: state.currentAction, recentConversation: state.actionHistory.slice(-6).map((message) => ({ role: message.getType(), content: message.content })) }) });
+      const answer = answers.find((item) => item.name === "route") ?? answers[0];
+      const selected = answer?.type === "choice" && typeof answer.choice === "string" && decisionRoutes.includes(answer.choice as GameRoute) ? answer.choice : undefined;
+      if (!selected) throw new Error("Clef decision failed to return a valid route choice.");
+      return { toolCalls: [{ name: selected }] };
+    }
     let response = await invokeDecisionModel(messages);
     let calls = response.tool_calls ?? [];
     if (calls.length !== 1 || !decisionRoutes.includes(calls[0]?.name as GameRoute)) {
-      response = await invokeDecisionModel([
-        ...messages,
-        new SystemMessage("Your previous response did not select exactly one valid route tool. Call one available route tool now."),
-      ]);
+      response = await invokeDecisionModel([...messages, new SystemMessage("Your previous response did not select exactly one valid route tool. Call one available route tool now.")]);
       calls = response.tool_calls ?? [];
     }
     return { toolCalls: calls.map(({ name }) => ({ name })) };

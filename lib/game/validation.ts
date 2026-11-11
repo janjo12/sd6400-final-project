@@ -45,6 +45,8 @@ export function parseChatRequest(value: unknown): ChatRequest {
   const questionedSuspects = (signedState?.questionedSuspects ?? []).filter((id) => validSuspectIds.has(id));
   const storyDetails = (signedState?.storyDetails ?? []).slice(0, 50);
   const suspectLocations = { ...INITIAL_SUSPECT_LOCATIONS, ...Object.fromEntries(Object.entries(signedState?.suspectLocations ?? {}).filter(([id, location]) => PUBLIC_SUSPECTS.some((suspect) => suspect.id === id) && PUBLIC_LOCATIONS.some((room) => room.id === location))) };
-  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, storyDetails, hintsUsed: signedState?.hintsUsed ?? 0, suspectLocations, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}) };
-  return { message: body.message.trim(), messages, state: gameState };
+  const gameState: GameState = { location: state.location, discoveredEvidence, visitedLocations, questionedSuspects, storyDetails, hintsUsed: signedState?.hintsUsed ?? 0, suspectLocations, messages, ...(typeof state.stateToken === "string" ? { stateToken: state.stateToken } : {}), ...(signedState?.threadId ? { threadId: signedState.threadId } : {}) };
+  const resume = body.resume;
+  if (resume !== undefined && (!resume || typeof resume !== "object" || typeof (resume as Record<string, unknown>).choiceId !== "string" || (resume as Record<string, unknown>).threadId !== gameState.threadId)) throw new Error("Invalid or unauthorized investigation resume request.");
+  return { message: body.message.trim(), messages, state: gameState, ...(resume ? { resume: resume as { threadId: string; choiceId: string } } : {}) };
 }

@@ -20,6 +20,7 @@ export default function GameClient() {
   const [sceneRefreshKey, setSceneRefreshKey] = useState(0);
   const sceneRequestId = useRef(0);
   const [agentDecisions, setAgentDecisions] = useState<string[]>([]);
+  const [approvalPrompt, setApprovalPrompt] = useState<{ kind: string; prompt: string; options: { choiceId: string; label: string; detail: string }[] } | null>(null);
   const [scene, setScene] = useState<{ id: string; name: string; summary: string; nearby: Nearby; updatedAt: string } | null>(null);
   const location = PUBLIC_LOCATIONS.find(({ id }) => id === game.location) ?? PUBLIC_LOCATIONS[0];
 
@@ -49,16 +50,17 @@ export default function GameClient() {
     await sendAction(message);
   }
 
-  async function sendAction(message: string) {
+  async function sendAction(message: string, resume?: { threadId: string; choiceId: string }) {
     if (!message || busy || outcome) return;
     setBusy(true);
     setAgentDecisions([]);
     try {
-      const response = await fetch("/api/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, messages: game.messages, state: game }) });
+      const response = await fetch("/api/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, messages: game.messages, state: game, ...(resume ? { resume } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       setGame({ ...game, ...data.state, hintsUsed: data.state.hintsUsed ?? game.hintsUsed, messages: data.messages });
       setAgentDecisions(Array.isArray(data.agentDecisions) ? data.agentDecisions as string[] : []);
+      setApprovalPrompt(data.interrupted ? data.approvalPrompt : null);
       if (data.scene) setScene(data.scene);
       else if (data.state.location !== game.location) setScene(null);
       setSceneRefreshKey((key) => key + 1);
@@ -105,10 +107,11 @@ export default function GameClient() {
           </div>
         </div>
         {outcome ? <section className="game-outcome" role="status"><h2>{outcome.title}</h2><p>{outcome.message}</p></section> : <>
-          <form onSubmit={act} className="composer"><label htmlFor="action">What do you want to do?</label><div><input id="action" maxLength={500} value={action} onChange={(event) => setAction(event.target.value)} placeholder="Describe your action…" autoComplete="off"/><button disabled={busy || !action.trim()}>{busy ? "Working…" : "Do"}</button></div></form>
-          <div className="game-actions"><div><button type="button" className="autonomous-action" onClick={() => void sendAction("Investigate the case autonomously. Choose and perform the next useful steps toward solving it.")} disabled={busy}>Investigate for me</button></div><span>{game.hintsUsed} {game.hintsUsed === 1 ? "hint" : "hints"} used</span></div>
+          <form onSubmit={act} className="composer"><label htmlFor="action">What do you want to do?</label><div><input id="action" maxLength={500} value={action} onChange={(event) => setAction(event.target.value)} placeholder="Describe your action…" autoComplete="off" disabled={busy || Boolean(approvalPrompt)}/><button disabled={busy || Boolean(approvalPrompt) || !action.trim()}>{busy ? "Working…" : "Do"}</button></div></form>
+          <div className="game-actions"><div><button type="button" className="autonomous-action" onClick={() => void sendAction("Investigate the case autonomously. Choose and perform the next useful steps toward solving it.")} disabled={busy || Boolean(approvalPrompt)}>Investigate for me</button></div><span>{game.hintsUsed} {game.hintsUsed === 1 ? "hint" : "hints"} used</span></div>
+          {approvalPrompt && <section className="approval-card" aria-live="polite" aria-label="Choose an investigation lead"><div className="approval-heading"><div><p className="section-label">Your move</p><h3>Choose a lead</h3></div><p>{approvalPrompt.prompt}</p></div><div className="approval-options">{approvalPrompt.options.map((option, index) => <button className="approval-option" type="button" key={option.choiceId} onClick={() => void sendAction("Resume investigation", { threadId: game.threadId!, choiceId: option.choiceId })} disabled={busy || !game.threadId}><span className="option-number">0{index + 1}</span><span className="option-copy"><strong>{option.label}</strong><small>{option.detail}</small></span><span className="option-arrow" aria-hidden="true">↗</span></button>)}</div></section>}
           {agentDecisions.length > 0 && <p className="agent-decisions" aria-live="polite">Agent actions: {agentDecisions.map((decision) => decisionLabels[decision] ?? decision.replaceAll("_", " ")).join(" · ")}</p>}
-          <section className="accusation-panel"><label htmlFor="accusation">Ready to make an accusation?</label><div><select id="accusation" value={accusation} onChange={(event) => setAccusation(event.target.value)}><option value="">Choose a suspect…</option>{suspects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select><button type="button" onClick={() => void accuse()} disabled={!accusation || busy}>Accuse</button></div></section>
+          <section className="accusation-panel"><label htmlFor="accusation">Ready to make an accusation?</label><div><select id="accusation" value={accusation} onChange={(event) => setAccusation(event.target.value)} disabled={busy || Boolean(approvalPrompt)}><option value="">Choose a suspect…</option>{suspects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select><button type="button" onClick={() => void accuse()} disabled={!accusation || busy || Boolean(approvalPrompt)}>Accuse</button></div></section>
         </>}
       </section>
     </section>
