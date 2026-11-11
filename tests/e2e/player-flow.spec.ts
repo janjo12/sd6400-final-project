@@ -19,7 +19,7 @@ test("player can inspect surroundings, send an action, and reveal the chat histo
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "The Study" })).toBeVisible();
   await expect(page.getByText(/urgent note brought you here tonight/)).toBeVisible();
-  await expect(page.getByText("Dr. Mercer")).toBeVisible();
+  await expect(page.getByTestId("player-layout").locator(".nearby li strong", { hasText: "Dr. Mercer" })).toBeVisible();
   await expect(page.getByTestId("history-list")).toContainText(/urgent, unsigned note/);
   await expect(page.getByRole("button", { name: /Show full history/ })).toHaveAttribute("aria-expanded", "false");
 

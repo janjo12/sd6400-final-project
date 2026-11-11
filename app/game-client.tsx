@@ -8,6 +8,7 @@ const opener: GameMessage = { role: "assistant", content: `${PLAYER_CHARACTER.na
 const initialState: GameState = { location: "study", discoveredEvidence: [], visitedLocations: ["study"], questionedSuspects: [], storyDetails: [], hintsUsed: 0, suspectLocations: {}, messages: [opener] };
 type Nearby = { name: string; role: string }[];
 const suspects = [{ id: "eleanor", name: "Eleanor Blackwood" }, { id: "mercer", name: "Dr. Mercer" }, { id: "thomas", name: "Thomas Reed" }];
+const decisionLabels: Record<string, string> = { move_to_location: "moved rooms", move_suspect_to_location: "moved a suspect", search_location: "searched a room", get_suspect_information: "questioned a suspect", examine_evidence: "examined evidence", make_skill_check: "tested a deduction", get_player_background: "checked your background", expand_story: "added story context" };
 
 export default function GameClient() {
   const [game, setGame] = useState(initialState);
@@ -18,6 +19,7 @@ export default function GameClient() {
   const [outcome, setOutcome] = useState<{ title: string; message: string } | null>(null);
   const [sceneRefreshKey, setSceneRefreshKey] = useState(0);
   const sceneRequestId = useRef(0);
+  const [agentDecisions, setAgentDecisions] = useState<string[]>([]);
   const [scene, setScene] = useState<{ id: string; name: string; summary: string; nearby: Nearby; updatedAt: string } | null>(null);
   const location = PUBLIC_LOCATIONS.find(({ id }) => id === game.location) ?? PUBLIC_LOCATIONS[0];
 
@@ -50,11 +52,13 @@ export default function GameClient() {
   async function sendAction(message: string) {
     if (!message || busy || outcome) return;
     setBusy(true);
+    setAgentDecisions([]);
     try {
       const response = await fetch("/api/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, messages: game.messages, state: game }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       setGame({ ...game, ...data.state, hintsUsed: data.state.hintsUsed ?? game.hintsUsed, messages: data.messages });
+      setAgentDecisions(Array.isArray(data.agentDecisions) ? data.agentDecisions as string[] : []);
       if (data.scene) setScene(data.scene);
       else if (data.state.location !== game.location) setScene(null);
       setSceneRefreshKey((key) => key + 1);
@@ -102,7 +106,8 @@ export default function GameClient() {
         </div>
         {outcome ? <section className="game-outcome" role="status"><h2>{outcome.title}</h2><p>{outcome.message}</p></section> : <>
           <form onSubmit={act} className="composer"><label htmlFor="action">What do you want to do?</label><div><input id="action" maxLength={500} value={action} onChange={(event) => setAction(event.target.value)} placeholder="Describe your action…" autoComplete="off"/><button disabled={busy || !action.trim()}>{busy ? "Working…" : "Do"}</button></div></form>
-          <div className="game-actions"><button type="button" onClick={() => void sendAction("Give me a hint") } disabled={busy}>Get a Hint</button><span>{game.hintsUsed} {game.hintsUsed === 1 ? "hint" : "hints"} used</span></div>
+          <div className="game-actions"><div><button type="button" className="autonomous-action" onClick={() => void sendAction("Investigate the case autonomously. Choose and perform the next useful steps toward solving it.")} disabled={busy}>Investigate for me</button></div><span>{game.hintsUsed} {game.hintsUsed === 1 ? "hint" : "hints"} used</span></div>
+          {agentDecisions.length > 0 && <p className="agent-decisions" aria-live="polite">Agent actions: {agentDecisions.map((decision) => decisionLabels[decision] ?? decision.replaceAll("_", " ")).join(" · ")}</p>}
           <section className="accusation-panel"><label htmlFor="accusation">Ready to make an accusation?</label><div><select id="accusation" value={accusation} onChange={(event) => setAccusation(event.target.value)}><option value="">Choose a suspect…</option>{suspects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select><button type="button" onClick={() => void accuse()} disabled={!accusation || busy}>Accuse</button></div></section>
         </>}
       </section>

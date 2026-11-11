@@ -99,8 +99,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .composer > div:last-child button { padding: 0 18px; }
 .composer button:disabled { opacity: 0.35; cursor: default; }
 .game-actions { padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }
+.game-actions > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .game-actions button, .accusation-panel button { padding: 9px 13px; border: 1px solid var(--ink); background: transparent; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.game-actions .autonomous-action { border-color: var(--red); color: var(--red); }
 .game-actions span { color: #777064; font-size: 11px; }
+.agent-decisions { margin: 0; padding: 8px 24px; border-top: 1px solid var(--line); color: #777064; font-size: 10px; line-height: 1.5; }
 .accusation-panel { padding: 12px 24px 18px; border-top: 1px solid var(--line); }
 .accusation-panel label { display: block; margin-bottom: 8px; font-size: 9px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
 .accusation-panel > div { display: flex; gap: 8px; }

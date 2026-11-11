@@ -1,4 +1,4 @@
-import { handleGameRequest } from "@/lib/game/ai-interface";
+import { handleGameRequest } from "@/lib/game/ai/ai-interface";
 
 export async function POST(request: Request) {
   let value: unknown;

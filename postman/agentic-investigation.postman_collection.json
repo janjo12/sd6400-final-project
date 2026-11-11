@@ -1,0 +1,91 @@
+{
+  "info": {
+    "name": "Blackwood Manor Agentic Investigation",
+    "description": "API smoke test for the LangGraph tool dispatcher and autonomous investigation route.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "state", "value": "{}" },
+    { "key": "messages", "value": "[]" },
+    { "key": "stateToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Search study through routed tool execution",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"Search the study\",\n  \"messages\": [],\n  \"state\": {\n    \"location\": \"study\",\n    \"discoveredEvidence\": [],\n    \"visitedLocations\": [\"study\"],\n    \"questionedSuspects\": [],\n    \"storyDetails\": [],\n    \"hintsUsed\": 0,\n    \"suspectLocations\": {},\n    \"messages\": []\n  }\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/game", "host": ["{{baseUrl}}"], "path": ["api", "game"] }
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('search request succeeds', () => pm.response.to.have.status(200));",
+            "const result = pm.response.json();",
+            "pm.test('search returns the fixed study clues', () => pm.expect(result.notebook.map((clue) => clue.id)).to.include.members(['broken_window', 'torn_letter']));",
+            "pm.test('turn returns scene and tool trace', () => { pm.expect(result.scene.id).to.eql('study'); pm.expect(result.agentDecisions).to.include('search_location'); });",
+            "pm.collectionVariables.set('state', JSON.stringify(result.state));",
+            "pm.collectionVariables.set('messages', JSON.stringify(result.messages));",
+            "pm.collectionVariables.set('stateToken', result.state.stateToken);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "Autonomous investigation chooses tools",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"Investigate the case autonomously. Choose and perform the next useful steps toward solving it.\",\n  \"messages\": {{messages}},\n  \"state\": {{state}}\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/game", "host": ["{{baseUrl}}"], "path": ["api", "game"] }
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('autonomous request succeeds', () => pm.response.to.have.status(200));",
+            "const result = pm.response.json();",
+            "console.log('Autonomous tool decisions:', result.agentDecisions);",
+            "console.log('Autonomous narration:', result.reply);",
+            "pm.test('agent selected at least one tool', () => pm.expect(result.agentDecisions.length).to.be.greaterThan(0));",
+            "pm.test('current scene matches returned location', () => pm.expect(result.scene.id).to.eql(result.state.location));",
+            "pm.collectionVariables.set('state', JSON.stringify(result.state));",
+            "pm.collectionVariables.set('messages', JSON.stringify(result.messages));",
+            "pm.collectionVariables.set('stateToken', result.state.stateToken);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "Scene reflects latest signed roster",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/game/scene?location={{location}}&stateToken={{stateToken}}", "host": ["{{baseUrl}}"], "path": ["api", "game", "scene"], "query": [{ "key": "location", "value": "{{location}}" }, { "key": "stateToken", "value": "{{stateToken}}" }] }
+      },
+      "event": [{
+        "listen": "prerequest",
+        "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('location', JSON.parse(pm.collectionVariables.get('state')).location);"] }
+      }, {
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('scene request succeeds', () => pm.response.to.have.status(200));",
+            "pm.test('scene matches the persisted player location', () => pm.expect(pm.response.json().id).to.eql(JSON.parse(pm.collectionVariables.get('state')).location));"
+          ]
+        }
+      }]
+    }
+  ]
+}
