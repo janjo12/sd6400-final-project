@@ -3,17 +3,31 @@ export const MAX_CASE_BYTES = 256 * 1024;
 export type Mystery = {
   title: string;
   briefing: string;
+  atmosphere: string;
   story: string;
   solution?: { answers: string[]; explanation: string };
 };
 
-function openingBriefing(story: string) {
+export function openingBriefing(story: string) {
   const paragraphs = story.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   const opening = paragraphs.slice(0, 2).join("\n\n");
   if (opening.length <= 700) return opening;
   const excerpt = opening.slice(0, 700);
   const sentenceEnd = Math.max(excerpt.lastIndexOf(". "), excerpt.lastIndexOf("! "), excerpt.lastIndexOf("? "));
   return excerpt.slice(0, sentenceEnd > 250 ? sentenceEnd + 1 : 700).trimEnd();
+}
+
+export function openingAtmosphere(story: string) {
+  const paragraphs = story.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
+  return paragraphs.slice(0, 2).join("\n\n").slice(0, 420);
+}
+
+export function mysteryBriefing(story: string) {
+  const sentences = story.match(/[^.!?]+[.!?]+(?:["’”)]*)|[^.!?]+$/gu) ?? [story];
+  const details = sentences.map((sentence) => sentence.trim()).filter((sentence) =>
+    /\b(murder|kill(?:ed|ing)?|dead|death|vanish(?:ed)?|missing|stol(?:e|en)|disappear(?:ed)?|robber(?:y|ed)|sabotag\w*|blackmail\w*|poison\w*|victim|suspect|mystery|case)\b/i.test(sentence),
+  );
+  return details.length ? details.slice(0, 3).join(" ") : openingBriefing(story);
 }
 
 export function parseMysteryText(input: string, filename?: string): Mystery {
@@ -39,7 +53,8 @@ export function parseMysteryText(input: string, filename?: string): Mystery {
   if (!story) throw new Error("The text file must contain a mystery story.");
   return {
     title: title.slice(0, 120),
-    briefing: openingBriefing(story),
+    briefing: mysteryBriefing(story),
+    atmosphere: openingAtmosphere(story),
     story,
     solution,
   };
@@ -68,6 +83,7 @@ export type CaseView = {
   id: string;
   title: string;
   briefing: string;
+  atmosphere: string;
   hintsUsed: number;
   pendingInvestigation: PendingInvestigation | null;
   canAccuse: boolean;

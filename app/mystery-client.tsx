@@ -65,7 +65,7 @@ export default function MysteryClient() {
   async function sendTurn(command: Record<string, string>) {
     if (!session || busy) return;
     setError("");
-    setBusy(command.kind === "hint" ? "Preparing leads..." : command.kind === "accuse" ? "Checking your theory..." : "Investigating...");
+    setBusy(command.kind === "hint" ? "Preparing leads..." : command.kind === "accuse" ? "Checking your solution..." : "Investigating...");
     try {
       const response = await fetch(endpoint, {
         method: "PATCH",
@@ -130,9 +130,10 @@ export default function MysteryClient() {
               <h2 id="transcript-heading">Investigation log</h2>
               <div className="mystery-turns" ref={transcript} role="log" aria-label="Investigation messages" tabIndex={0}>
                 <article className="mystery-opening">
-                  <p className="eyebrow">Opening briefing</p>
+                  <p className="eyebrow">The case</p>
                   <p>{session.briefing}</p>
-                  {!session.turns.length && <p className="mystery-opening-prompt">Start with a person, place, object, or moment that stands out.</p>}
+                  {session.atmosphere && <details className="mystery-atmosphere"><summary>Scene setting</summary><p>{session.atmosphere}</p></details>}
+                  {!session.turns.length && <p className="mystery-opening-prompt">Ask about the people, timeline, or evidence in the case.</p>}
                 </article>
                 {session.turns.map((turn, index) => (
                   <article key={index} className="mystery-turn">
@@ -174,6 +175,15 @@ export default function MysteryClient() {
                   <button className="primary-action" disabled={!!busy || !!session.pendingInvestigation || !action.trim()}>Investigate</button>
                 </div>
               </form>
+              {!session.solved && (
+                <form className="mystery-composer mystery-solution" onSubmit={(event) => submitTurn(event, "accuse")}>
+                  <label htmlFor="theory">Ready to declare what happened?</label>
+                  <div>
+                    <input id="theory" value={theory} onChange={(event) => setTheory(event.target.value)} maxLength={120} placeholder="Enter a name or short answer" required />
+                    <button className="primary-action" disabled={!!busy || !!session.pendingInvestigation || !theory.trim()}>Declare solution</button>
+                  </div>
+                </form>
+              )}
               {busy && <p role="status" className="mystery-status">{busy}</p>}
               {error && <p role="alert" className="mystery-status mystery-error">{error}</p>}
             </section>
@@ -186,13 +196,6 @@ export default function MysteryClient() {
                   <p>{source.detail}</p>
                 </details>
               ))}
-              {session.canAccuse && !session.solved && (
-                <form className="mystery-theory" onSubmit={(event) => submitTurn(event, "accuse")}>
-                  <label htmlFor="theory">Your theory</label>
-                  <input id="theory" value={theory} onChange={(event) => setTheory(event.target.value)} maxLength={120} placeholder="Enter your answer" required />
-                  <button className="primary-action" disabled={!!busy || !!session.pendingInvestigation || !theory.trim()}>Submit theory</button>
-                </form>
-              )}
             </aside>
           </div>
         </>

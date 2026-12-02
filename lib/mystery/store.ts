@@ -8,6 +8,7 @@ export type Session = {
   id: string;
   title: string;
   briefing: string;
+  atmosphere: string;
   solution: Mystery["solution"];
   embeddingModel: string;
   turns: Turn[];
@@ -30,7 +31,7 @@ function db() {
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS mysteries (
-      id TEXT PRIMARY KEY, title TEXT NOT NULL, briefing TEXT NOT NULL,
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, briefing TEXT NOT NULL, atmosphere TEXT NOT NULL DEFAULT '',
       solution TEXT, embedding_model TEXT NOT NULL, turns TEXT NOT NULL DEFAULT '[]',
       solved INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0
     );
@@ -65,8 +66,8 @@ export function createSession(mystery: Mystery, sources: Source[], vectors: numb
   const connection = db();
   connection.exec("BEGIN IMMEDIATE");
   try {
-    connection.prepare("INSERT INTO mysteries (id, title, briefing, solution, embedding_model) VALUES (?, ?, ?, ?, ?)")
-      .run(id, mystery.title, mystery.briefing, mystery.solution ? JSON.stringify(mystery.solution) : null, embeddingModel);
+    connection.prepare("INSERT INTO mysteries (id, title, briefing, atmosphere, solution, embedding_model) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, mystery.title, mystery.briefing, mystery.atmosphere, mystery.solution ? JSON.stringify(mystery.solution) : null, embeddingModel);
     const insert = connection.prepare("INSERT INTO mystery_vectors VALUES (?, ?, ?, ?)");
     sources.forEach((source, index) => insert.run(id, source.id, JSON.stringify(source), JSON.stringify(normalized[index])));
     connection.exec("COMMIT");
@@ -84,7 +85,7 @@ export function loadSession(id: string): Session | undefined {
   return {
     hintsUsed: Number(guidance?.hints_used ?? 0),
     pendingInvestigation: guidance?.pending ? JSON.parse(String(guidance.pending)) : null,
-    id, title: String(row.title), briefing: String(row.briefing),
+    id, title: String(row.title), briefing: String(row.briefing), atmosphere: String(row.atmosphere ?? ""),
     solution: row.solution ? JSON.parse(String(row.solution)) : undefined,
     embeddingModel: String(row.embedding_model),
     turns: JSON.parse(String(row.turns)), solved: Boolean(row.solved), revision: Number(row.revision),
@@ -147,9 +148,9 @@ export function investigationNotes(turns: Turn[]): InvestigationNote[] {
 
 export function publicSession(session: Session): CaseView {
   return {
-    id: session.id, title: session.title, briefing: session.briefing,
+    id: session.id, title: session.title, briefing: session.briefing, atmosphere: session.atmosphere,
     hintsUsed: session.hintsUsed, pendingInvestigation: session.pendingInvestigation,
-    canAccuse: Boolean(session.solution), solved: session.solved,
+    canAccuse: true, solved: session.solved,
     turns: session.turns.map(({ action, reply }) => ({ action, reply })),
     notebook: investigationNotes(session.turns),
   };

@@ -208,10 +208,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .mystery-notebook details { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
 .mystery-notebook summary { cursor: pointer; }
 .mystery-notebook summary span { color: var(--red); font-size: 11px; }
-.mystery-composer, .mystery-theory { display: grid; gap: 8px; margin-top: 22px; }
+.mystery-composer { display: grid; gap: 8px; margin-top: 22px; }
 .mystery-composer > div { display: flex; }
-.mystery-composer input, .mystery-theory input { min-width: 0; padding: 10px; border: 1px solid var(--ink); background: var(--cream); }
+.mystery-composer input { min-width: 0; padding: 10px; border: 1px solid var(--ink); background: var(--cream); }
 .mystery-composer input { flex: 1; }
+.mystery-solution { border-top: 1px solid var(--line); padding-top: 16px; }
 .mystery-status { margin-bottom: 0; }
 .mystery-error { color: #8d2117; }
 @media (max-width: 700px) {

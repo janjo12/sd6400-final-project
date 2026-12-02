@@ -74,6 +74,39 @@ test("uploads a mystery, opens its evidence, and restores the case", async ({ pa
   await expect(page.getByText("At 19:10.", { exact: true })).toBeVisible();
 });
 
+test("players can declare a solution, retry, and restore the solved case", async ({ page }) => {
+  const id = "01234567890123456789012345678901";
+  const session: import("../../lib/mystery/case").CaseView = {
+    id, title: "Missing map", briefing: "A map vanished.", atmosphere: "", canAccuse: true, solved: false,
+    hintsUsed: 0, pendingInvestigation: null, turns: [], notebook: [],
+  };
+  await page.route("**/api/mystery**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const action = session.turns.length ? "The caretaker" : "The guard";
+      expect(route.request().postDataJSON()).toEqual({ id, kind: "accuse", action });
+      session.solved = action === "The caretaker";
+      session.turns.push({ action, reply: session.solved ? "The caretaker hid the map." : "Try again." });
+    }
+    await route.fulfill({ json: session });
+  });
+
+  await page.goto(`/#${id}`);
+  const answer = page.getByLabel("Ready to solve the case?");
+  const declare = page.getByRole("button", { name: "Declare solution" });
+  await expect(declare).toBeDisabled();
+  await answer.fill("The guard");
+  await declare.click();
+  await expect(page.getByRole("log")).toContainText("Try again.");
+  await expect(answer).toBeEmpty();
+  await answer.fill("The caretaker");
+  await declare.click();
+  await expect(page.getByText("Case solved", { exact: true })).toBeVisible();
+  await expect(declare).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Case solved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("log")).toContainText("The caretaker hid the map.");
+});
+
 test("guided investigation waits for approval and restores its hint count", async ({ page }) => {
   const id = "01234567890123456789012345678901";
   const pendingId = "00000000-0000-4000-8000-000000000001";
@@ -81,7 +114,7 @@ test("guided investigation waits for approval and restores its hint count", asyn
   const secondChoice = "00000000-0000-4000-8000-000000000003";
   let approvals = 0;
   let session: import("../../lib/mystery/case").CaseView = {
-    id, title: "Missing map", briefing: "A map vanished.", canAccuse: false, solved: false,
+    id, title: "Missing map", briefing: "A map vanished.", atmosphere: "", canAccuse: false, solved: false,
     hintsUsed: 0, pendingInvestigation: null, turns: [], notebook: [],
   };
   await page.route("**/api/mystery**", async (route) => {

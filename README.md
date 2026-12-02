@@ -26,7 +26,7 @@ Download [The Missing Meridian](public/examples/missing-meridian.txt) and upload
 
 Upload a UTF-8 plain-text (.txt) file of up to 256 KB. Write the story as ordinary prose. The filename becomes the case title, or you can put an optional `# Case title` heading on the first line.
 
-To enable theory checking, optionally end the file with a `## Solution` section. Put accepted answers on the next line, separated by `|`, then write the explanation below it.
+Stories do not need a `## Solution` section. Players can declare a solution at any time. The case guide retrieves relevant passages from the full story and judges whether the proposed explanation fits the clues, accepting close paraphrases and asking for clarification when the evidence is not enough to judge fairly. An optional `## Solution` answer key can still be used for deterministic matching.
 
 ```text
 # The Missing Map
