@@ -9,11 +9,10 @@ import { CASE_FILE, PLAYER_CHARACTER, PUBLIC_LOCATIONS, PUBLIC_SUSPECTS } from "
 import { getEvidence, getSuspectInformation, makeSkillCheck, searchLocation } from "../tools";
 import { routeDecisionTools, type GameRoute } from "./ai-decision";
 import type { RouteDecisionAnswer, RouteDecisionInput, RouteDecisionRunnable } from "./ai-decision";
-import { createGameGraph, createGameGraphForTest, runGameTurn } from "./ai-graphs";
+import { createGameGraph, runGameTurn } from "./ai-graphs";
 export type { GameRoute } from "./ai-decision";
 export { cleanNarration, createGameGraphForTest } from "./ai-graphs";
 
-type Route = GameRoute;
 const GOLEM_BASE_URL = process.env.GOLEM_BASE_URL ?? "http://golem:4000/v1";
 const GOLEM_MODEL = process.env.GOLEM_MODEL ?? "Qwen3.8-Flash-Next";
 const DECISION_BASE_URL = process.env.DECISION_BASE_URL ?? GOLEM_BASE_URL;

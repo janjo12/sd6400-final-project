@@ -1,54 +1,101 @@
-# Assignment: Agent Decision-Making
+# Mystery Archive
 
-Most of the assignment-specific decision logic is in [`lib/game/ai/ai-decision.ts`](lib/game/ai/ai-decision.ts). It models route selection using LangGraph and named tool calls; [`ai-graphs.ts`](lib/game/ai/ai-graphs.ts) and [`ai-interface.ts`](lib/game/ai/ai-interface.ts) connect that decision to the existing game graph and model/tool calls.
+Mystery Archive turns an uploaded fictional case into a playable investigation. Ask about a suspicious timeline, follow a witness’s claim, or compare clues. The case guide searches the uploaded evidence by meaning, narrates its findings, and keeps an investigation notebook. An optional answer key lets players submit a theory and receive the author’s explanation when they solve the case.
 
-## Decision graph
+## Run locally
 
-The separate Clef decision model is called through the OpenAI Decisions API (`POST /decisions`) and receives one typed choice question with seven valid routes: `search`, `interview`, `examine`, `deduction`, `move`, `investigate`, and `conversation`. Its route value feeds the conditional LangGraph branch. The Qwen model remains responsible for game-tool calls and final narration. A missing or invalid Clef choice raises a routing error rather than silently falling back to LLM route selection.
-
-```mermaid
-flowchart TD
-    S([START]) --> C[choose_route: invoke model with decision tools]
-    C -->|search| SR[search branch]
-    C -->|interview| IR[interview branch]
-    C -->|examine| ER[examine branch]
-    C -->|deduction| DR[deduction branch]
-    C -->|move| MR[move branch]
-    C -->|investigate| AR[investigate branch]
-    C -->|conversation| CR[conversation branch]
-    C -->|invalid after retry| F[decision failure]
-    SR --> E([END])
-    IR --> E
-    ER --> E
-    DR --> E
-    MR --> E
-    AR --> E
-    CR --> E
-    F --> E
-```
-
-The decision graph receives the current action and recent conversation as structured input. Its state stores those inputs, the selected route, and the resulting `GameRoute`. Each branch returns its route to the main game graph.
-
-## Game-graph integration
-
-The main graph in `ai-graphs.ts` uses that route to select an existing action node. `ai-interface.ts` binds an array of route-appropriate game tools for the action model. The executor checks the requested tool against the route and game rules, invokes that tool with its arguments, and applies successful results to game state.
-
-The selected `investigate` route is limited to one tool action per player turn and returns its outcome before the next prompt. Other routes can process up to ten tool calls per response and continue for up to three successful tool rounds. The **Investigate for me** button uses this route and increments the hint counter.
-
-## Human review for Investigate for Me
-
-The production graph checkpoints each run with a LangGraph `MemorySaver` and assigns the game a random thread ID. For **Investigate for Me**, the workflow prepares at least two distinct, validated lead plans and pauses with LangGraph `interrupt` before any plan executes. The player chooses a lead in a fixed bottom tray; a chosen plan can include travel followed by searching or interviewing. The API resumes the same thread with `Command({ resume })`. The thread ID is included only in the signed game state token, so a client cannot resume another game's thread by changing a request field.
-
-`MemorySaver` is process-local. Pending reviews survive separate API requests handled by the same server process, but are lost on restart and are not shared across multiple server instances. Production deployments requiring those guarantees should replace it with a durable shared LangGraph checkpointer. LangSmith tracing and evaluation can be enabled through standard LangChain environment variables (`LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, and optionally `LANGSMITH_PROJECT`); tracing remains disabled unless configured. Clef uses `DECISION_MODEL` (default `Clef`), `DECISION_BASE_URL` (defaults to `GOLEM_BASE_URL`), and `DECISION_API_KEY` (defaults to `GOLEM_API_KEY`). The OpenAI Decisions API must be enabled by the service at that base URL; the existing Qwen-compatible chat endpoint alone does not guarantee `/decisions` support. The decision request is text-based.
-
-## Iteration and verification
-
-Tests cover all seven route branches, missing and ambiguous decisions, sequential tool-state updates, tool limits, the one-action investigation boundary, and returned interview statements. The first full test run exposed batch-execution and call-limit mismatches; the executor and model tool-call batch were aligned, then the suite passed.
-
-Latest verification: `npm test` (45 passed), `npm run test:e2e` (1 passed), and `npm exec tsc -- --noEmit` (passed).
-
-The [Postman collection](postman/agentic-investigation.postman_collection.json) contains API checks for a search, an autonomous action, and the scene endpoint. Set `baseUrl` to the running app and run it in Postman or with Newman:
+Use Node.js 24 or later for the bundled SQLite runtime.
 
 ```bash
-npx newman run postman/agentic-investigation.postman_collection.json
+npm ci
 ```
+
+Add an OpenAI API key to `.env.local` before starting the app.
+
+```dotenv
+OPENAI_API_KEY=your-key
+```
+
+The default chat model is `gpt-4.1-mini`, and the default embedding model is `text-embedding-3-small`. To use OpenAI-compatible services, set `GOLEM_BASE_URL`, `GOLEM_MODEL`, and `GOLEM_API_KEY` for tool-capable chat, and `MYSTERY_EMBEDDING_BASE_URL`, `MYSTERY_EMBEDDING_MODEL`, and `MYSTERY_EMBEDDING_API_KEY` for embeddings. Each custom base URL should include the provider’s version path when required. Changing embedding providers or models requires re-uploading the case to rebuild its vectors.
+
+Run `npm run dev` and open [Mystery Archive](http://localhost:3000).
+
+## Write and play a case
+
+Download [The Missing Meridian](public/examples/missing-meridian.txt) and upload it on the home page. After indexing, try asking how someone could reach the compass without entering the gallery. Review your investigation notes, then compare the guard’s account with the maintenance records. To submit a theory, enter the answer as a short name or phrase.
+
+Upload a UTF-8 plain-text (.txt) file of up to 256 KB. Write the story as ordinary prose. The filename becomes the case title, or you can put an optional `# Case title` heading on the first line.
+
+To enable theory checking, optionally end the file with a `## Solution` section. Put accepted answers on the next line, separated by `|`, then write the explanation below it.
+
+```text
+# The Missing Map
+
+The map vanished during the blackout. The latch was intact.
+
+## Solution
+Mara | Mara Bell
+Mara borrowed the map using her spare key.
+```
+
+The solution section is excluded from embeddings and retrieval. Everything in the story can surface during play. Theory matching ignores case and repeated whitespace.
+
+The investigation link restores your transcript and notebook after a reload. Anyone with that link can access and play that session. The downloadable example includes its solution.
+
+## Guided investigation
+
+The case opens with an in-game briefing built from the first two story paragraphs. **Investigate for me** asks the Clef decision model to choose between searching for new evidence and reviewing the notebook. The chat model then turns only the opening briefing and facts already narrated to the player into two specific, paraphrased actions. A word-level grounding check rejects leads with case-specific terms outside that known information. Guided routing and lead generation do not receive unrevealed passages, and public session responses omit retrieved source text. Choose one to approve its execution, or cancel and continue manually. New facts can surface when an approved action is investigated and the case guide reports what it finds.
+
+The server stores the hint count, proposed tool arguments, and pending approval in SQLite. Reloading the page or restarting the server restores the same options. Approval rehydrates a LangGraph `interrupt` boundary and resumes it with `Command`, executing only the selected tool before narration. Revision checks reject stale or simultaneous updates, and completed or cancelled choices cannot be reused.
+
+Configure `DECISION_BASE_URL`, `DECISION_API_KEY`, and `DECISION_MODEL` if needed. They default to the Golem service URL and key, with model `Clef`. The service must support `POST /decisions`. Set `DECISION_TIMEOUT_MS` to change the decision request timeout, which defaults to 15 seconds. Failed lead preparation leaves the hint count unchanged.
+
+## Agent architecture
+
+```mermaid
+flowchart LR
+    UI[Upload and investigation UI] --> API[Next.js route handler]
+    API -->|Upload| Index[Chunk and embed documents]
+    Index --> DB[(SQLite vectors and session state)]
+    API -->|Investigate| Plan[LangGraph planner]
+    DB -->|Persisted turns| Plan
+    Plan -->|Model requests tools| Tools[Execute tool calls]
+    Plan -->|No tool requested| Narrate[Narrate]
+    Tools -->|Semantic query| DB
+    Tools -->|Retrieved passages or notebook results| Narrate
+    Narrate -->|Atomic turn update| DB
+    API -->|Submit theory| Check[Check answer key]
+    Check --> DB
+```
+
+- [Case ingestion](lib/mystery/case.ts) validates the file and splits long passages into overlapping chunks. Each chunk keeps a stable source ID, title, and evidence type.
+- [Vector storage](lib/mystery/store.ts) persists normalized embeddings in SQLite. Retrieval embeds the query with the same model and ranks only this case’s chunks by exact cosine similarity. It returns the four closest matches. The exact scan suits bounded individual case files.
+- [LangGraph](lib/mystery/graph.ts) carries the current request, persisted history, model messages, tool arguments and outputs, sources, and final reply. The model selects `search_case`, `review_notebook`, both, or neither. A conditional edge sends turns with tool calls through execution before narration. The narrator receives the recent conversation and supporting passages. It presents testimony as a witness claim.
+- Completed graph turns are stored in SQLite with their tool outputs and rehydrated on the next request. A revision check prevents concurrent requests from overwriting each other. Persistence is at turn boundaries, and a finished investigation supports up to 200 recorded turns.
+- [The client](app/mystery-client.tsx) handles file selection, indexing feedback, the transcript, the evidence notebook, and theory submission through the API. Rendering uses plain text for authored and model-generated content.
+
+SQLite defaults to `.mystery-data/archive.sqlite`. Set `MYSTERY_DB_PATH` to a writable persistent volume for deployment. Sessions survive a server restart when that database is retained. This storage layout targets a single host. Uploaded story passages are sent to the embedding provider, and selected passages and recent conversation go to the chat provider. Use fictional data appropriate for those services.
+
+## HTTP API
+
+| Method | Path | Request | Result |
+| --- | --- | --- | --- |
+| POST | `/api/mystery` | UTF-8 text body with Content-Type text/plain | `201` and an indexed case session |
+| GET | `/api/mystery?id=<id>` | Session ID in the query | Current case, transcript, and notebook |
+| PATCH | `/api/mystery` | JSON with `id`, `kind: "investigate"`, and `action` | Updated case after a graph turn |
+| PATCH | `/api/mystery` | JSON with `id`, `kind: "accuse"`, and `action` | Updated case after an answer-key check |
+
+```bash
+curl -H "Content-Type: text/plain; charset=utf-8" --data-binary @public/examples/missing-meridian.txt http://localhost:3000/api/mystery
+curl -X PATCH -H "Content-Type: application/json" -d '{"id":"CASE_ID","kind":"investigate","action":"What could explain the intact lock?"}' http://localhost:3000/api/mystery
+```
+
+The response includes `id`, `title`, `briefing`, `canAccuse`, `solved`, `turns`, and `notebook`. A concurrent turn may return `409`. Fetch the latest session before retrying.
+
+Guided requests use PATCH with `{ id, kind: "hint" }`, `{ id, kind: "approve", pendingId, choiceId }`, or `{ id, kind: "cancel", pendingId }`. Responses also include `hintsUsed` and `pendingInvestigation`. Resolve a pending choice before starting a manual turn.
+
+## Verification and classic case
+
+Run `npm test`, `npm run lint`, `npm run build`, and `npm run test:e2e`. The mystery API test uses deterministic model doubles with the actual LangGraph, SQLite vector lookup, and HTTP handlers. Browser coverage exercises case upload, evidence navigation, and resuming an investigation.
+
+The previous Blackwood scenario remains at `/classic` with its original `/api/game` endpoints and [Postman collection](postman/agentic-investigation.postman_collection.json). Its decision routing uses the Clef `/decisions` service. The uploadable archive uses chat tool calls for manual turns and Clef routing plus human approval for guided investigation.

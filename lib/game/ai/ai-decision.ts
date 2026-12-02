@@ -102,7 +102,7 @@ export function createRouteDecisionGraph(invokeDecisionModel: (messages: BaseMes
 const MAX_TOOL_ROUNDS = 3;
 
 /** Decides whether this action still needs an agent tool batch. */
-export function resolveToolDecision(action: string, route: GameRoute, rounds: number, discoveredEvidence: string[], questionedSuspects: string[]): ToolDecision {
+export function resolveToolDecision(action: string, route: GameRoute, rounds: number): ToolDecision {
   const isBackgroundQuestion = /\b(who am i|why|reason|invitation|invite|summon|note|background|who is rowan)\b/i.test(action);
   const isCharacterMovement = /\b(eleanor|mercer|thomas|dr\.\s*mercer|thomas reed|eleanor blackwood)\b[\s\S]{0,80}\b(move|moves|bring|brings|come|comes|go|goes|enter|enters|join|joins|follow|follows|leave|leaves|head|heads|walk|walks|return|returns)\b/i.test(action);
   const shouldCallAgent = rounds < MAX_TOOL_ROUNDS && !(route === "conversation" && !isBackgroundQuestion && !isCharacterMovement);
