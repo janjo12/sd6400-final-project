@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Mystery Archive",
-  description: "Upload and investigate a fictional mystery with an AI case guide.",
+  title: "The Last Broadcast | Blackwood Archive",
+  description: "An AI-guided murder mystery investigation.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

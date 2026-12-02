@@ -16,7 +16,7 @@ test("player can inspect surroundings, send an action, and reveal the chat histo
     } });
   });
 
-  await page.goto("/classic");
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "The Study" })).toBeVisible();
   await expect(page.getByText(/urgent note brought you here tonight/)).toBeVisible();
   await expect(page.getByTestId("player-layout").locator(".nearby li strong", { hasText: "Dr. Mercer" })).toBeVisible();
@@ -29,92 +29,4 @@ test("player can inspect surroundings, send an action, and reveal the chat histo
   await page.getByRole("button", { name: /Show full history/ }).click();
   await expect(page.getByTestId("history-list")).toContainText("Search the study");
   await expect(page.getByTestId("history-list")).toContainText("You find a torn will draft.");
-});
-
-
-test("uploads a mystery, opens its evidence, and restores the case", async ({ page }) => {
-  const id = "01234567890123456789012345678901";
-  const source = { id: "E1.1", title: "Maintenance record", kind: "record", text: "The lights went out at 19:10." };
-  let session = {
-    id, title: "Missing map", briefing: "A map vanished.", canAccuse: false, solved: false,
-    notebook: [] as { id: string; title: string; detail: string }[],
-    turns: [] as { action: string; reply: string }[],
-  };
-  await page.route("**/api/mystery**", async (route) => {
-    const request = route.request();
-    if (request.method() === "POST") {
-      expect(request.postData()).toBe("# Missing map\n\n" + source.text);
-      expect(request.headers()["content-type"]).toContain("text/plain");
-      return route.fulfill({ status: 201, json: session });
-    }
-    if (request.method() === "PATCH") {
-      expect(request.postDataJSON()).toEqual({ id, kind: "investigate", action: "When did the lights go out?" });
-      session = { ...session, notebook: [{ id: "note-1", title: request.postDataJSON().action, detail: "A clock stopped at 19:10." }], turns: [{ action: request.postDataJSON().action, reply: "At 19:10." }] };
-    }
-    return route.fulfill({ json: session });
-  });
-
-  await page.goto("/");
-  await page.getByLabel("Mystery text file (.txt)").setInputFiles({
-    name: "case.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("# Missing map\n\n" + source.text),
-  });
-  await page.getByRole("button", { name: "Open case" }).click();
-  await expect(page.getByRole("heading", { name: "Missing map" })).toBeVisible();
-  await expect(page.getByText("Opening briefing")).toBeVisible();
-  await expect(page.getByText("A map vanished.", { exact: true })).toBeVisible();
-  await page.getByLabel("What do you want to investigate?").fill("When did the lights go out?");
-  await page.getByRole("button", { name: "Investigate", exact: true }).click();
-  await expect(page.getByRole("log", { name: "Investigation messages" }).getByText("When did the lights go out?")).toBeVisible();
-  await expect(page.locator(".mystery-notebook").getByText("When did the lights go out?")).toBeVisible();
-  await page.locator(".mystery-notebook summary").getByText("When did the lights go out?").click();
-  await expect(page.locator(".mystery-notebook").getByText("A clock stopped at 19:10.")).toBeVisible();
-  await page.reload();
-  await expect(page.getByText("At 19:10.", { exact: true })).toBeVisible();
-});
-
-test("guided investigation waits for approval and restores its hint count", async ({ page }) => {
-  const id = "01234567890123456789012345678901";
-  const pendingId = "00000000-0000-4000-8000-000000000001";
-  const choiceId = "00000000-0000-4000-8000-000000000002";
-  const secondChoice = "00000000-0000-4000-8000-000000000003";
-  let approvals = 0;
-  let session: import("../../lib/mystery/case").CaseView = {
-    id, title: "Missing map", briefing: "A map vanished.", canAccuse: false, solved: false,
-    hintsUsed: 0, pendingInvestigation: null, turns: [], notebook: [],
-  };
-  await page.route("**/api/mystery**", async (route) => {
-    if (route.request().method() === "PATCH") {
-      const body = route.request().postDataJSON();
-      if (body.kind === "hint") {
-        session = { ...session, hintsUsed: 1, pendingInvestigation: {
-          id: pendingId, route: "search",
-          options: [
-            { id: choiceId, label: "Check the clock", input: "When did the clock stop?", tool: "search_case" },
-            { id: secondChoice, label: "Ask a witness", input: "Who saw the clock?", tool: "search_case" },
-          ],
-        } };
-      } else {
-        expect(body).toEqual({ id, kind: "approve", pendingId, choiceId });
-        approvals++;
-        session = { ...session, pendingInvestigation: null, notebook: [{ id: "note-1", title: "When did the clock stop?", detail: "The clock stopped at midnight." }], turns: [
-          { action: "Investigate for me - When did the clock stop?", reply: "At midnight." },
-        ] };
-      }
-    }
-    return route.fulfill({ json: session });
-  });
-  await page.goto("/#" + id);
-  await page.getByRole("button", { name: "Investigate for me", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Choose a lead to pursue" })).toBeVisible();
-  await expect(page.getByText("Hints used 1")).toBeVisible();
-  expect(approvals).toBe(0);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Choose a lead to pursue" })).toBeVisible();
-  await page.getByRole("button", { name: /Check the clock/ }).click();
-  await expect(page.getByText("At midnight.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Choose a lead to pursue" })).toHaveCount(0);
-  await expect(page.getByText("Hints used 1")).toBeVisible();
-  expect(approvals).toBe(1);
 });

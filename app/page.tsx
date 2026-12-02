@@ -1,5 +1,5 @@
-import MysteryClient from "./mystery-client";
+import GameClient from "./game-client";
 
 export default function Home() {
-  return <MysteryClient />;
+  return <GameClient />;
 }

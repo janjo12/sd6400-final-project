@@ -7,7 +7,8 @@ import { applySuccessfulToolDecision, createRouteDecisionGraph, decisionErrorMes
 import { availableToolsForRoute, executeGameTool, callAgentForRoute, callAgentRouter, callAgentNarrator, bindGameTools, createGameModels, getClefDecisionRunnable, narratorPrompt, type GameModels } from "./ai-interface";
 import { signInvestigationState } from "../state-integrity";
 import { buildPublicScene } from "../scene";
-import type { ChatRequest } from "../types";
+import { parseChatRequest } from "../validation";
+import type { ChatRequest, GameMessage } from "../types";
 const MAX_TOOL_CALLS_PER_BATCH = 10;
 const MAX_TOOL_ROUNDS = 3;
 const MIN_INVESTIGATION_OPTIONS = 2;
@@ -168,7 +169,7 @@ export function createGameGraph(models: GameModels = createGameModels(), enableC
   const resolveRules = async (state: typeof GraphState.State, route: Route) => {
     const occupantsByRoom = Object.fromEntries(PUBLIC_LOCATIONS.map(({ id, name }) => [name, PUBLIC_SUSPECTS.filter(({ id: suspectId }) => state.suspectLocations[suspectId] === id).map(({ name: suspectName }) => suspectName)]));
     const context = `${narratorPrompt}\nCurrent location: ${state.location}. Suspect locations and current occupants by room: ${JSON.stringify(occupantsByRoom)}. Discovered evidence IDs: ${state.discoveredEvidence.join(", ") || "none"}. The graph selected route: ${route}. Use a tool for factual lookups. For a combined action, complete the requested movement and investigation: call move_to_location before searching/interviewing in the destination, and then continue using the updated location. For move, call move_to_location only if the player explicitly asked to travel. Call move_suspect_to_location only if the player explicitly said a suspect moves. Never claim anyone changed rooms unless the corresponding tool succeeds. Interviews require the suspect to be in the player's current room; travel to them first when the player asks to interview someone elsewhere. Search only the current location after any requested move. For examine, only examine discovered clues. For deduction, make a skill check when requested.`;
-    const decision = resolveToolDecision(state.currentAction, route, state.rounds);
+    const decision = resolveToolDecision(state.currentAction, route, state.rounds, state.discoveredEvidence, state.questionedSuspects);
     if (!decision.shouldCallAgent) return { messages: [], pendingTools: [], continueAgent: false };
     const agentModel = routeModels.get(route);
     if (!agentModel) return { messages: [], pendingTools: [], continueAgent: false };
