@@ -143,11 +143,11 @@ describe("LangGraph investigation workflow", () => {
     expect(new Set(executedToolIds)).toEqual(new Set(assistantToolCall?.tool_calls?.map(({ id }) => id)));
   });
 
-  it("retries an autonomous decision once when the model stops despite unresolved leads", async () => {
+  it("falls back to a deterministic lead when the model stops despite unresolved leads", async () => {
     const { models, getBoundModelInvocations } = makeModels("investigate");
     const result = await createGameGraphForTest(models).invoke({ ...initialState, currentAction: "Investigate the case autonomously" });
     expect(getBoundModelInvocations()).toBe(2);
-    expect(result.decisionTrail).toEqual([]);
+    expect(result.decisionTrail).toEqual(["search_location"]);
   });
 
   it("persists explicit character movement in graph state", async () => {
