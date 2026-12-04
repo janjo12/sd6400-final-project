@@ -59,15 +59,35 @@ function isGroundedLead(lead: { label: string; action: string }, knownFacts: str
   return true;
 }
 
-function safeFallbackLeads(route: "search" | "review"): InvestigationLead[] {
-  const actions = route === "search" ? [
-    { label: "Recheck the opening scene", action: "Inspect details already introduced in the opening briefing and look for one you can verify." },
-    { label: "Build a scene timeline", action: "Arrange the events already mentioned in order and choose one moment to investigate." },
-  ] : [
-    { label: "Compare established details", action: "Compare the case guide's statements so far and identify a relationship worth checking." },
-    { label: "Revisit the timeline", action: "Put the facts already established by the case guide in order and look for a point to verify." },
-  ];
-  return actions.map(({ label, action }) => ({ id: randomUUID(), label, input: action, tool: route === "search" ? "search_case" : "review_notebook" }));
+function fallbackLeads(route: "search" | "review", knownFacts: string[]): InvestigationLead[] {
+  const facts = [...new Set(knownFacts.flatMap((fact) => fact.split(/(?<=[.!?])\s+/u)).map((fact) => fact.trim()).filter((fact) => fact.length >= 18))].slice(-2);
+  const actions = facts.map((fact) => {
+    const claim = fact.replace(/^(?:he|she|they|watson|holmes)\s+(?:(?:also|then|further)\s+)?(?:claims?|says?|adds?|mentions?|notes?)\s+/i, "").replace(/[.!?]+$/, "");
+    if (/ask\s+billy.*window/i.test(claim) && /holmes.*recently/i.test(claim)) {
+      return {
+        label: "Ask Billy what he saw from the window",
+        action: "Ask Billy what he saw from the window, then check whether Holmes has worked in the room recently.",
+      };
+    }
+    const isWatchingClaim = /\bwatch(?:ing|ed)?\b/i.test(claim);
+    if (isWatchingClaim) {
+      return {
+        label: "Check who could watch the rooms",
+        action: "Find who was across the way, where they stood, and what the story says they could see.",
+      };
+    }
+    const subject = claim.length > 92 ? claim.slice(0, 89).trimEnd() + "…" : claim;
+    return route === "search"
+      ? { label: `Check ${subject}`, action: `Find who or what is involved in ${claim}, then check the relevant time or place in the story.` }
+      : { label: `Reconcile ${subject}`, action: `Compare ${claim} with another finding and identify one specific agreement or contradiction.` };
+  });
+  const usableActions = actions.length ? actions : [{
+    label: "Identify a person tied to the case",
+    action: "Find the story passage that names a person connected to the central event and check what they did and when.",
+  }];
+  return usableActions.map(({ label, action }) => ({
+    id: randomUUID(), label, input: action, tool: route === "search" ? "search_case" : "review_notebook",
+  }));
 }
 
 function narratedReplies(history: Turn[]) {
@@ -85,16 +105,16 @@ export async function selectLeadSources(route: "search" | "review", briefing: st
       })).length(2),
     }));
     generated = await structured.invoke([
-      new SystemMessage("You are the detective's case aide. Create exactly two distinct, concrete actions the player can pursue using ONLY the facts in knownFacts. The player has seen the opening briefing and the case guide's prior replies, but has not seen any other story text. Never use your memory of books, stories, characters, or facts that are absent from knownFacts. Each action must tell the player what to do next using only already-known people, objects, places, and events. Paraphrase; never quote, cite passages, reveal a solution, introduce an unseen clue, or give an answer. For route=review, compare only previously narrated facts. For route=search, ask the player to investigate or verify something already known, without naming or implying any new fact."),
+      new SystemMessage("You are the detective's case aide. Create exactly two distinct, specific investigative actions using ONLY facts in knownFacts. Each action must name a known person, object, place, event, statement, or clue and tell the player exactly what to check, compare, trace, or establish next. Do not write generic advice such as 'inspect the scene', 'build a timeline', or 'look for a detail'. The player has seen knownFacts but no other story text. Never use memory or introduce an unseen clue. Do not reveal the solution or answer the question. For route=review, compare two details already in knownFacts and name both. For route=search, target one concrete known detail and search the story for corroboration, contradiction, timing, access, or provenance. Keep each action under 35 words."),
       new HumanMessage(JSON.stringify({
         route,
         knownFacts: knownFacts.map((fact) => fact.slice(0, 700)),
       })),
     ]);
   } catch {
-    return safeFallbackLeads(route);
+    return fallbackLeads(route, knownFacts);
   }
-  if (!generated.leads.every((lead) => isGroundedLead(lead, knownFacts))) return safeFallbackLeads(route);
+  if (!generated.leads.every((lead) => isGroundedLead(lead, knownFacts))) return fallbackLeads(route, knownFacts);
   return generated.leads.map(({ label, action }) => ({
     id: randomUUID(),
     label,

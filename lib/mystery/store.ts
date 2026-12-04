@@ -40,6 +40,10 @@ function db() {
       source TEXT NOT NULL, vector TEXT NOT NULL, PRIMARY KEY (case_id, source_id)
     );
   `);
+  const mysteryColumns = connection.prepare("PRAGMA table_info(mysteries)").all() as { name: string }[];
+  if (!mysteryColumns.some(({ name }) => name === "atmosphere")) {
+    connection.exec("ALTER TABLE mysteries ADD COLUMN atmosphere TEXT NOT NULL DEFAULT ''");
+  }
   connection.exec(`
     CREATE TABLE IF NOT EXISTS mystery_guidance (
       case_id TEXT PRIMARY KEY REFERENCES mysteries(id),

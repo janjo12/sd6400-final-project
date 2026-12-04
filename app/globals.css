@@ -227,3 +227,5 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
 .mystery-review > button:not(.mystery-link) { display: block; width: 100%; text-align: left; padding: 14px; margin: 10px 0; border: 1px solid var(--line); background: transparent; }
 .mystery-review strong, .mystery-review span { display: block; }
 .mystery-review span { margin-top: 6px; font: 15px/1.5 Georgia, serif; }
+.mystery-review > button:not(.mystery-link) strong { font: 700 15px/1.35 inherit; }
+.mystery-review > button:not(.mystery-link) span { font: 15px/1.5 Georgia, serif; }

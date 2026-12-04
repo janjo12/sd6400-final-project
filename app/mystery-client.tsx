@@ -130,9 +130,9 @@ export default function MysteryClient() {
               <h2 id="transcript-heading">Investigation log</h2>
               <div className="mystery-turns" ref={transcript} role="log" aria-label="Investigation messages" tabIndex={0}>
                 <article className="mystery-opening">
-                  <p className="eyebrow">The case</p>
+                  <p className="eyebrow">Opening briefing</p>
                   <p>{session.briefing}</p>
-                  {session.atmosphere && <details className="mystery-atmosphere"><summary>Scene setting</summary><p>{session.atmosphere}</p></details>}
+                  {session.atmosphere && <p>{session.atmosphere}</p>}
                   {!session.turns.length && <p className="mystery-opening-prompt">Ask about the people, timeline, or evidence in the case.</p>}
                 </article>
                 {session.turns.map((turn, index) => (
@@ -155,7 +155,7 @@ export default function MysteryClient() {
               {session.pendingInvestigation && (
                 <section className="mystery-review" aria-labelledby="lead-heading">
                   <h3 id="lead-heading">Choose a lead to pursue</h3>
-                  <p>These steps draw on details from the case. Choose one to put it into motion.</p>
+                  <p>Choose a specific clue or statement to check next.</p>
                   {session.pendingInvestigation.options.map((lead) => (
                     <button key={lead.id} type="button" disabled={!!busy} onClick={() => void sendTurn({
                       kind: "approve", pendingId: session.pendingInvestigation!.id, choiceId: lead.id,

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     const vectors = await createEmbeddings().embedDocuments(sources.map(({ title, kind, text }) => `${title} (${kind})\n${text}`));
     return respond(publicSession(createSession(mystery, sources, vectors, embeddingModel())), 201);
   } catch (error) {
-    console.error("Mystery indexing failed:", error instanceof Error ? error.name : "unknown error");
+    console.error("Mystery indexing failed:", error instanceof Error ? error.message : String(error));
     return fail("Case indexing failed. Check the embedding service and database configuration, then retry.", 502);
   }
 }

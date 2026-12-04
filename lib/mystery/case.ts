@@ -19,7 +19,7 @@ export function openingBriefing(story: string) {
 
 export function openingAtmosphere(story: string) {
   const paragraphs = story.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
-  return paragraphs.slice(0, 2).join("\n\n").slice(0, 420);
+  return paragraphs.slice(0, 2).join("\n\n");
 }
 
 export function mysteryBriefing(story: string) {
